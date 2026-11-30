@@ -4064,6 +4064,52 @@ def download(path: str, user=Depends(auth)):
     return FileResponse(p, filename=p.name)
 
 
+# ---------- transcript-based video editing (free/local, ffmpeg + Whisper) ----------
+@app.post("/api/video/transcribe")
+def video_transcribe(p: dict = Body(...), user=Depends(auth)):
+    """Transcribe a video/audio file (relative path in the owner's files) to text + word timings."""
+    import videoedit
+    try:
+        src = tools.resolve(user, str(p.get("path") or ""))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    if not src.is_file():
+        raise HTTPException(404, "File not found")
+    tr = videoedit.transcribe(src, lang=str(p.get("lang") or "en"))
+    if not tr.get("ok"):
+        raise HTTPException(503, tr.get("note") or "Speech model not ready")
+    return {"text": tr["text"], "segments": tr["segments"], "words": tr["words"][:4000]}
+
+
+@app.post("/api/video/tighten")
+def video_tighten(p: dict = Body(...), user=Depends(auth)):
+    """Remove long silences and filler words from a video; writes a new file, never touches the original."""
+    import videoedit
+    try:
+        src = tools.resolve(user, str(p.get("path") or ""))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    if not src.is_file():
+        raise HTTPException(404, "File not found")
+    out = core.out_dir(user, "Trillion Videos") / f"{src.stem}-tight.mp4"
+    tid = core.add_task(user["id"], f"Tightening {src.name}")
+
+    def work():
+        try:
+            res = videoedit.remove_silences(
+                src, out, max_gap=float(p.get("max_gap") or 0.6),
+                drop_fillers=bool(p.get("drop_fillers", True)), height=int(p.get("height") or 1080),
+                progress=lambda m: core.set_task(tid, detail=m))
+            core.set_task(tid, status="completed",
+                          detail=f"Done - trimmed {res['removed_seconds']}s "
+                                 f"({res['original_seconds']}s to {res['kept_seconds']}s), saved {out.name}")
+        except Exception as e:
+            core.set_task(tid, status="failed", detail=f"Couldn't tighten it: {e}")
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "task": tid, "out_name": out.name}
+
+
 @app.get("/api/notes")
 def notes(query: str = "", user=Depends(auth)):
     if query:
