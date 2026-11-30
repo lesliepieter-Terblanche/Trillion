@@ -218,6 +218,9 @@ def llm_chat(user, messages, tool_specs=None, fast=False, live=False):
     # isn't holding two models at once (which forces the brain to spill onto the CPU and crawl)
     req = {"model": model, "messages": native, "stream": True, "keep_alive": "10m" if fast else "4h",
            "options": {"num_ctx": 6144 if fast else int(s.get("context_size", 8192)), "temperature": 0.2}}
+    if fast and not tool_specs:
+        req["think"] = False   # fast answers want the reply itself, not a thinking model's hidden reasoning
+                               # (qwen3 otherwise spends the whole budget thinking and returns empty content)
     if tool_specs:
         req["tools"] = tool_specs
     content, calls = "", []
