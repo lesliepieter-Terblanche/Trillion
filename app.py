@@ -3993,17 +3993,34 @@ def _wa_handle(user, msg):
         s = core.settings(user)
         if not s.get("wa_auto_reply"):
             return
+
+        def note(outcome):                       # make the result visible: inbox 'replied' line + activity log
+            try:
+                core.x("UPDATE wa_inbox SET replied=? WHERE dedupe=?", (outcome, dd))
+            except Exception:
+                pass
+            core.log(uid, f"WhatsApp auto-reply [{who}]: {outcome}", "voice")
+
         text = msg["text"]
         if msg["type"] in ("audio", "ptt", "voice") and not text:
             text = _wa_transcribe(user, msg)
         if not (text or "").strip():
+            note("skipped: nothing to answer (empty/unreadable message)")
             return
         answer = _wa_answer(user, text)
         if not answer:
+            note("no reply: the brain returned nothing (is the local brain running?)")
             return
-        (wamod.send_voice if s.get("wa_voice_notes") else wamod.send_text)(user, msg["from"], answer)
-    except Exception:
-        pass
+        try:
+            (wamod.send_voice if s.get("wa_voice_notes") else wamod.send_text)(user, msg["from"], answer)
+            note(f"sent: {answer[:80]}")
+        except Exception as e:
+            note(f"SEND FAILED: {type(e).__name__}: {str(e)[:160]}")
+    except Exception as e:
+        try:
+            core.log(user["id"], f"WhatsApp handler error: {type(e).__name__}: {str(e)[:160]}", "voice")
+        except Exception:
+            pass
 
 
 def _wa_answer(user, text):

@@ -242,8 +242,26 @@ def qr(user, fmt="image"):
 # ---------- sending ----------
 def send_text(user, to, text):
     cid = to_chat_id(to, _s(user).get("phone_country_code") or "27")
-    _post(user, f"/sessions/{resolved_session(user)}/messages/send-text", {"chatId": cid, "text": str(text or "")[:4000]})
-    return cid
+    sid = resolved_session(user)
+    txt = str(text or "")[:4000]
+    # tolerant of OpenWA version drift in the send endpoint/body shape (v0.2x vs v0.33+)
+    attempts = [
+        (f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt}),
+        (f"/sessions/{sid}/messages/text", {"chatId": cid, "text": txt}),
+        (f"/sessions/{sid}/messages", {"chatId": cid, "type": "text", "text": txt}),
+        (f"/sessions/{sid}/messages", {"to": cid, "type": "text", "body": txt}),
+        (f"/sessions/{sid}/send-text", {"chatId": cid, "text": txt}),
+    ]
+    last = None
+    for path, body in attempts:
+        try:
+            _post(user, path, body)
+            return cid
+        except WAError as e:
+            last = e
+            if not any(c in str(e) for c in ("404", "405", "400")):
+                raise          # a real error (auth, server) -> stop; only path/shape misses fall through
+    raise last or WAError("send-text failed on all known endpoints")
 
 
 def send_media(user, to, url, caption="", kind="media"):
