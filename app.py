@@ -217,7 +217,11 @@ def llm_chat(user, messages, tool_specs=None, fast=False, live=False):
     # keep the main model warm, but let the small fast model fall out of VRAM when idle so a 16 GB card
     # isn't holding two models at once (which forces the brain to spill onto the CPU and crawl)
     req = {"model": model, "messages": native, "stream": True, "keep_alive": "10m" if fast else "4h",
-           "options": {"num_ctx": 6144 if fast else int(s.get("context_size", 8192)), "temperature": 0.2}}
+           "options": {"num_ctx": 6144 if fast else int(s.get("context_size", 8192)), "temperature": 0.2,
+                       # load the model with plain reads, not memory-mapping: mmap fails on network/mapped drives
+                       # (Windows error 55) where some owners keep their Ollama models, which left the brain unable
+                       # to load. Harmless on a local drive.
+                       "use_mmap": False}}
     if fast and not tool_specs:
         req["think"] = False   # fast answers want the reply itself, not a thinking model's hidden reasoning
                                # (qwen3 otherwise spends the whole budget thinking and returns empty content)
