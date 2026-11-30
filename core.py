@@ -62,6 +62,8 @@ DEFAULT_SETTINGS = {
     "wa_public_base": "",          # URL the OpenWA container can reach Trillion on (empty = Tailscale funnel, else host.docker.internal:8787)
     "wa_auto_reply": False,        # OFF by default: when a WhatsApp comes in, let Trillion answer it automatically
     "wa_voice_notes": False,       # reply to incoming WhatsApp voice notes with a spoken voice note (off = reply in text)
+    "wa_poll": True,               # pull new WhatsApps from OpenWA on a timer (webhooks are blocked by its SSRF guard)
+    "wa_poll_seconds": 6,          # how often to check OpenWA for new messages
     "funnel_dns": "",              # this PC's Tailscale Funnel hostname, if known (used to build public URLs)
 }
 SECRET_NAMES = ["gemini", "anthropic", "elevenlabs", "pixabay", "google_places", "replicate", "truehome_stats",

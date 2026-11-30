@@ -53,14 +53,14 @@ In Trillion → **Settings**:
   (`https://desktop-xxxx.tailxxxx.ts.net`). If you leave it blank, Trillion uses `host.docker.internal:8787`,
   which works when OpenWA runs in Docker on the same PC.
 
-Then either click **Link WhatsApp** in Trillion (it creates the session + webhook for you), **or** in the OpenWA
-dashboard add a webhook pointing to:
+**No webhook needed.** OpenWA's SSRF guard refuses to deliver webhooks to home/Tailscale (CGNAT `100.64.0.0/10`)
+addresses, so Trillion instead **polls** the gateway for new messages (it reaches OpenWA on localhost, which is
+always allowed). This is set up automatically - just make sure the session name in Trillion (`wa_session`,
+default `trillion`) matches the session you created in the OpenWA dashboard. Trillion looks up the session's
+real ID from that name. Leave `wa_poll` on (default) and don't create a webhook in OpenWA.
 
-```
-<wa_public_base>/api/wa/hook        e.g.  https://desktop-xxxx.tailxxxx.ts.net/api/wa/hook
-events: message.received, session.status
-secret: <the same wa_hmac value>
-```
+(The `/api/wa/hook` webhook endpoint still exists for anyone whose gateway *can* reach Trillion, but you don't
+need it.)
 
 ## 4. Turn on what you want
 

@@ -3767,7 +3767,8 @@ EDITABLE = ["freevideo_url", "wake_word", "video_ai_images", "wa_inbox", "fast_a
             "eleven_voice_id", "daily_review", "call_done_announce", "call_done_device", "desktop_control",
             "video_engine", "cloud_video_model", "vision_model", "freevideo_hq", "truehome_stats_url", "animated_titles",
             "web_design_mode", "design_model",
-            "wa_url", "wa_session", "wa_public_base", "wa_auto_reply", "wa_voice_notes", "funnel_dns"]
+            "wa_url", "wa_session", "wa_public_base", "wa_auto_reply", "wa_voice_notes", "funnel_dns",
+            "wa_poll", "wa_poll_seconds"]
 
 
 @app.put("/api/settings")
@@ -5250,10 +5251,61 @@ def wa_background():
             pass
 
 
+_OPENWA_SEEN = {}        # uid -> set of message ids already handled
+_OPENWA_SEEDED = set()   # uids whose existing backlog we've recorded (so we never reply to old messages on boot)
+
+
+def openwa_poll(user):
+    """Pull recent WhatsApps from the OpenWA gateway and handle any new ones. Used instead of webhooks because
+    OpenWA's SSRF guard blocks delivery to home/Tailscale addresses."""
+    import wa as wamod
+    uid = user["id"]
+    try:
+        msgs = wamod.list_messages(user, limit=20)
+    except Exception:
+        return
+    seen = _OPENWA_SEEN.setdefault(uid, set())
+    if uid not in _OPENWA_SEEDED:                 # first pass: remember what's already there, reply to none of it
+        seen.update(wamod.msg_id(m) for m in msgs if wamod.msg_id(m))
+        _OPENWA_SEEDED.add(uid)
+        return
+    for m in reversed(msgs):                       # oldest first so replies go out in order
+        mid = wamod.msg_id(m)
+        if not mid or mid in seen:
+            continue
+        seen.add(mid)
+        nm = wamod.norm_message(m)
+        if nm["from_me"] or nm["is_group"]:
+            continue
+        threading.Thread(target=_wa_handle, args=(user, nm), daemon=True).start()
+    if len(seen) > 3000:                           # keep the id memory bounded
+        _OPENWA_SEEN[uid] = set(list(seen)[-1500:])
+
+
+def openwa_background():
+    """Every few seconds, for each owner with an OpenWA key, poll for new WhatsApps."""
+    import wa as wamod
+    polled = {}
+    while True:
+        time.sleep(5)
+        try:
+            for u in core.q("SELECT * FROM users"):
+                s = core.settings(u)
+                if not wamod.configured(u) or s.get("wa_poll") is False:
+                    continue
+                if time.time() - polled.get(u["id"], 0) < int(s.get("wa_poll_seconds") or 6):
+                    continue
+                polled[u["id"]] = time.time()
+                openwa_poll(u)
+        except Exception:
+            pass
+
+
 @app.on_event("startup")
 def start_background():
     threading.Thread(target=background, daemon=True).start()
     threading.Thread(target=wa_background, daemon=True).start()
+    threading.Thread(target=openwa_background, daemon=True).start()
     threading.Thread(target=gumroad.background, daemon=True).start()
     threading.Thread(target=voicecall.run_registrar, daemon=True).start()
     threading.Thread(target=apps.retire_dropped_apps, daemon=True).start()   # erase apps the owner removed for good

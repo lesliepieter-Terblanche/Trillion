@@ -68,8 +68,47 @@ def hmac_secret(user):
         return ""
 
 
-def session_id(user):
+def session_name(user):
     return (_s(user).get("wa_session") or "trillion").strip() or "trillion"
+
+
+# session_id kept as an alias for the configured NAME (used when creating a session); routes use resolved_session
+def session_id(user):
+    return session_name(user)
+
+
+_SID_CACHE = {}
+
+
+def resolved_session(user):
+    """OpenWA's session routes take the session's internal ID, not the friendly name. Map the configured name
+    (e.g. 'trillion') to its real ID via GET /sessions, and cache it. Falls back to the name if lookup fails."""
+    name = session_name(user)
+    ck = base_url(user) + "|" + name
+    if ck in _SID_CACHE:
+        return _SID_CACHE[ck]
+    sid = name
+    try:
+        r = _get(user, "/sessions", timeout=8)
+        j = r.json()
+        rows = (j.get("sessions") or j.get("data") or []) if isinstance(j, dict) else (j or [])
+        match = None
+        for s in rows:
+            if str(s.get("name", "")).strip().lower() == name.lower() or str(s.get("id", "")) == name:
+                match = s
+                break
+        if not match and len(rows) == 1:          # only one session on the gateway -> use it
+            match = rows[0]
+        if match:
+            sid = str(match.get("id") or match.get("sessionId") or name)
+    except Exception:
+        pass
+    _SID_CACHE[ck] = sid
+    return sid
+
+
+def clear_session_cache():
+    _SID_CACHE.clear()
 
 
 def configured(user):
@@ -140,7 +179,7 @@ def status(user):
         out["status"] = "no_key"
         return out
     try:
-        r = _get(user, f"/sessions/{session_id(user)}", timeout=8)
+        r = _get(user, f"/sessions/{resolved_session(user)}", timeout=8)
         j = r.json()
         st = str((j.get("status") or j.get("state") or "")).upper()
         out["status"] = st or "unknown"
@@ -165,7 +204,7 @@ def start_session(user, webhook=True):
         res = _post(user, "/sessions", body)
     except WAError as e:
         if "409" in str(e) or "exist" in str(e).lower():     # already there -> just restart it
-            res = _post(user, f"/sessions/{session_id(user)}/restart")
+            res = _post(user, f"/sessions/{resolved_session(user)}/restart")
         else:
             raise
     if webhook:
@@ -182,14 +221,14 @@ def register_webhook(user):
     if sec:
         body["secret"] = sec
     try:
-        return _post(user, f"/sessions/{session_id(user)}/webhooks", body)
+        return _post(user, f"/sessions/{resolved_session(user)}/webhooks", body)
     except Exception:
         return None
 
 
 def qr(user, fmt="image"):
     """Return the QR to scan to link WhatsApp. fmt: 'image' (data URL/png), 'base64' or 'raw'."""
-    r = _get(user, f"/sessions/{session_id(user)}/qr", params={"format": fmt}, timeout=12)
+    r = _get(user, f"/sessions/{resolved_session(user)}/qr", params={"format": fmt}, timeout=12)
     ct = r.headers.get("content-type", "")
     if "application/json" in ct:
         j = r.json()
@@ -203,7 +242,7 @@ def qr(user, fmt="image"):
 # ---------- sending ----------
 def send_text(user, to, text):
     cid = to_chat_id(to, _s(user).get("phone_country_code") or "27")
-    _post(user, f"/sessions/{session_id(user)}/messages/send-text", {"chatId": cid, "text": str(text or "")[:4000]})
+    _post(user, f"/sessions/{resolved_session(user)}/messages/send-text", {"chatId": cid, "text": str(text or "")[:4000]})
     return cid
 
 
@@ -213,8 +252,8 @@ def send_media(user, to, url, caption="", kind="media"):
     if caption:
         body["caption"] = str(caption)[:1000]
     # try the typed endpoint, then the generic one
-    for path in (f"/sessions/{session_id(user)}/messages/send-{kind}",
-                 f"/sessions/{session_id(user)}/messages/send-media"):
+    for path in (f"/sessions/{resolved_session(user)}/messages/send-{kind}",
+                 f"/sessions/{resolved_session(user)}/messages/send-media"):
         try:
             _post(user, path, body)
             return cid
@@ -226,7 +265,7 @@ def send_media(user, to, url, caption="", kind="media"):
 
 def send_audio_url(user, to, url):
     cid = to_chat_id(to, _s(user).get("phone_country_code") or "27")
-    _post(user, f"/sessions/{session_id(user)}/messages/send-audio", {"chatId": cid, "url": url})
+    _post(user, f"/sessions/{resolved_session(user)}/messages/send-audio", {"chatId": cid, "url": url})
     return cid
 
 
@@ -275,6 +314,44 @@ def _sweep_media(max_age=3600):
                 f.unlink(missing_ok=True)
     except Exception:
         pass
+
+
+# ---------- polling (used instead of webhooks: OpenWA's SSRF guard blocks home/Tailscale webhook targets) ----------
+def list_messages(user, limit=20):
+    """Most recent messages for the session: GET /sessions/{id}/messages. Returns a list (possibly empty)."""
+    r = _get(user, f"/sessions/{resolved_session(user)}/messages", params={"limit": limit}, timeout=12)
+    j = r.json()
+    if isinstance(j, dict):
+        return j.get("messages") or j.get("data") or []
+    return j if isinstance(j, list) else []
+
+
+def msg_id(m):
+    """A stable string id for a message, however the gateway nests it."""
+    v = m.get("id") or m.get("messageId") or m.get("message_id") or (m.get("key") or {}).get("id")
+    if isinstance(v, dict):
+        v = v.get("_serialized") or v.get("id") or v.get("serialized") or ""
+    return str(v or "")
+
+
+def norm_message(m):
+    """Normalise a polled message into the same shape parse_incoming returns, tolerant of field-name drift
+    (whatsapp-web.js uses type 'chat' for text, nests the id, etc.)."""
+    frm = m.get("from") or m.get("chatId") or m.get("author") or ""
+    t = str(m.get("type") or m.get("messageType") or "text").lower()
+    t = "text" if t in ("chat", "text", "") else t
+    media = m.get("media") if isinstance(m.get("media"), dict) else {}
+    media_url = m.get("mediaUrl") or m.get("media_url") or m.get("url") or (media.get("url") if media else "") or ""
+    return {
+        "event": "message", "from": frm,
+        "from_me": bool(m.get("fromMe") or m.get("from_me")),
+        "type": t, "is_group": str(frm).endswith("@g.us"),
+        "text": (m.get("body") or m.get("text") or m.get("caption") or "").strip(),
+        "media_url": media_url,
+        "media_base64": (media.get("base64") if media else "") or m.get("base64") or "",
+        "message_id": msg_id(m),
+        "ts": m.get("timestamp") or m.get("t") or 0,
+    }
 
 
 # ---------- incoming webhook ----------
