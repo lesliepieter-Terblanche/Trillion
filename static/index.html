@@ -519,6 +519,11 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     <div class="msg" id="wa-state"></div>
     <div id="wa-list" style="display:flex;flex-direction:column;gap:10px"></div>
   </div>
+  <div class="panel"><b>Test OpenWA send</b>
+    <div class="muted" style="font-size:13px">Sends a WhatsApp straight through the OpenWA gateway and shows exactly what came back. Use this to check sending works, separately from auto-reply.</div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="field" style="flex:1;min-width:180px"><span>To (number)</span><input id="owa-to" placeholder="082 123 4567"></label><button class="btn pri" id="owa-test">SEND TEST</button></div>
+    <div class="msg" id="owa-testmsg" style="font-size:14px"></div>
+  </div>
   <div class="panel"><b>Phone commands</b>
     <div class="qa" id="pp-cmds"></div>
     <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end"><label class="field" style="flex:1;min-width:180px"><span>Open an app</span><input id="pp-app" list="applist" placeholder="WhatsApp"></label><button class="btn" id="pp-open">OPEN</button></div>
@@ -2266,7 +2271,8 @@ async function loadPhone(){
     r.ok?say(`Works. ${r.status.model}, Android ${r.status.android}, battery ${r.status.battery_percent}%${r.status.charging?' (charging)':''}, screen ${r.status.screen}.`,true):say(r.error);};
   if($('phwifi'))$('phwifi').onclick=async()=>{m.className='msg';m.textContent='Switching. This can take up to half a minute...';try{const r=await (await api('/api/phone/wireless',{json:{address:$('phaddr').value}})).json();await tick();await loadPhone();$('phmsg').className='msg ok';$('phmsg').textContent='Wireless is on at '+r.address+(r.via==='wifi'?'. This is the home Wi-Fi address, so it only works while the phone is at home. For anywhere-access, switch Tailscale on on the phone and do this again.':'. You can unplug the cable.');}catch(e){say(e.message);}};
 }
-function fillPhoneSettings(){const s=S.user.settings;$('s-phone_full_control').checked=!!s.phone_full_control;$('s-phone_country_code').value=s.phone_country_code||'27';$('s-phone_own_number').value=s.phone_own_number||'';$('s-whatsapp_auto_contacts').checked=!!s.whatsapp_auto_contacts;$('s-wa_inbox').checked=s.wa_inbox!==false;$('s-wa_auto_reply').checked=!!s.wa_auto_reply;$('s-wa_voice_notes').checked=!!s.wa_voice_notes;}
+function fillPhoneSettings(){const s=S.user.settings;$('s-phone_full_control').checked=!!s.phone_full_control;$('s-phone_country_code').value=s.phone_country_code||'27';$('s-phone_own_number').value=s.phone_own_number||'';$('s-whatsapp_auto_contacts').checked=!!s.whatsapp_auto_contacts;$('s-wa_inbox').checked=s.wa_inbox!==false;$('s-wa_auto_reply').checked=!!s.wa_auto_reply;$('s-wa_voice_notes').checked=!!s.wa_voice_notes;if($('owa-to')&&!$('owa-to').value)$('owa-to').value=s.phone_own_number||'';}
+document.addEventListener('click',async e=>{if(e.target&&e.target.id==='owa-test'){const m=$('owa-testmsg'),to=$('owa-to').value.trim();if(!to){m.className='msg bad';m.textContent='Enter a number first.';return;}e.target.disabled=true;m.className='msg';m.textContent='Sending via OpenWA...';try{await api('/api/openwa/send',{json:{to,message:'Test from Trillion ✅'}});m.className='msg ok';m.textContent='Sent ✓ — check WhatsApp on '+to;}catch(err){m.className='msg bad';m.textContent='Failed: '+err.message;}e.target.disabled=false;}});
 document.querySelectorAll('#setnav button').forEach(b=>b.onclick=()=>{document.querySelectorAll('#setnav button').forEach(x=>x.classList.toggle('on',x===b));document.querySelectorAll('.setsec').forEach(x=>x.classList.toggle('on',x.dataset.sec===b.dataset.sec));});
 const THEMES=[['night','Night','Dark and warm, easy on the eyes','#ffb454',['#0b0a0f','#15131a','#ffb454','#3fd8e0']],
   ['day','Day','Light and clear for bright rooms','#b45309',['#f3efe7','#ffffff','#b45309','#0e8f96']],
