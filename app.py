@@ -4488,6 +4488,15 @@ def wa_reply(mid: int, p: dict = Body(...), user=Depends(auth)):
     text = str(p.get("text", "")).strip()
     if not text:
         raise HTTPException(400, "Type the reply first")
+    # OpenWA channel (no phone linked): send straight through the gateway, not the phone
+    import wa as wamod
+    if wamod.configured(user) and not core.settings(user).get("phone_serial"):
+        try:
+            wamod.send_text(user, r["sender"] or r["chat"], text)
+        except Exception as e:
+            raise HTTPException(502, f"OpenWA send failed: {type(e).__name__}: {str(e)[:200]}")
+        core.x("UPDATE wa_inbox SET seen=1, replied=? WHERE id=?", (text[:500], mid))
+        return {"ok": True, "message": "Sent via OpenWA."}
     res = tools.execute(user, "phone_send_whatsapp", {"contact": r["chat"], "message": text}, direct=True)
     if res.get("status") in ("send_pressed", "typed_not_sent"):
         core.x("UPDATE wa_inbox SET seen=1, replied=? WHERE id=?", (text[:500], mid))
