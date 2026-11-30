@@ -4026,12 +4026,21 @@ def _wa_handle(user, msg):
 def _wa_answer(user, text):
     sysmsg = ("You are the WhatsApp assistant for the owner's business, replying to a customer who messaged on "
               "WhatsApp. Be warm, concise and genuinely helpful: 1-3 short sentences, plain text, no markdown. "
-              "If you cannot do something, say the owner will follow up. Never invent prices, stock or promises.")
+              "Do not show any reasoning - reply with the message only. If you cannot do something, say the owner "
+              "will follow up. Never invent prices, stock or promises.")
     try:
+        # qwen3 and other 'thinking' models otherwise spend the whole reply on hidden reasoning and return
+        # empty content; '/no_think' turns that off so the answer itself comes back.
         out = llm_chat(user, [{"role": "system", "content": sysmsg},
-                              {"role": "user", "content": str(text)[:1500]}], fast=True)
-        return (out.get("content") or "").strip()[:1500]
-    except Exception:
+                              {"role": "user", "content": str(text)[:1500] + " /no_think"}], fast=True)
+        raw = out.get("content") or ""
+        ans = re.sub(r"<think>.*?</think>", "", raw, flags=re.S | re.I).replace("/no_think", "").strip().strip('"').strip()
+        if not ans:
+            core.log(user["id"], f"WhatsApp reply came back empty (model {LAST_MODEL.get(user['id'])}, "
+                     f"raw {len(raw)} chars) - the local model may be stuck thinking.", "waiting")
+        return ans[:1500]
+    except Exception as e:
+        core.log(user["id"], f"WhatsApp reply brain error: {type(e).__name__}: {str(e)[:200]}", "waiting")
         return ""
 
 
