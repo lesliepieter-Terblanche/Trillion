@@ -3890,7 +3890,7 @@ def truehome_stats(user=Depends(auth)):
 
 
 # ---------- WhatsApp via the OpenWA gateway ----------
-@app.get("/api/wa")
+@app.get("/api/openwa")
 def wa_state(user=Depends(auth)):
     import wa as wamod
     s = core.settings(user)
@@ -3899,7 +3899,7 @@ def wa_state(user=Depends(auth)):
             "public_base": wamod.public_base(user), "url": wamod.base_url(user)}
 
 
-@app.post("/api/wa/link")
+@app.post("/api/openwa/link")
 def wa_link(user=Depends(auth)):
     """Create/ensure the session and point its webhook back at Trillion, then return the QR to scan."""
     import wa as wamod
@@ -3916,7 +3916,7 @@ def wa_link(user=Depends(auth)):
     return {"ok": True, "qr": code, "status": wamod.status(user)}
 
 
-@app.get("/api/wa/qr")
+@app.get("/api/openwa/qr")
 def wa_qr(user=Depends(auth)):
     import wa as wamod
     try:
@@ -3925,7 +3925,7 @@ def wa_qr(user=Depends(auth)):
         raise HTTPException(502, str(e))
 
 
-@app.post("/api/wa/send")
+@app.post("/api/openwa/send")
 def wa_send_msg(p: dict = Body(...), user=Depends(auth)):
     import wa as wamod
     to, text = str(p.get("to") or "").strip(), str(p.get("message") or "").strip()
@@ -3938,7 +3938,7 @@ def wa_send_msg(p: dict = Body(...), user=Depends(auth)):
     return {"ok": True}
 
 
-@app.get("/api/wa/media/{name}")
+@app.get("/api/openwa/media/{name}")
 def wa_media(name: str):
     """Serve an outgoing voice note so the OpenWA gateway can fetch it by URL. No auth: the filename is a random
     token and the file is deleted within the hour."""
@@ -3952,7 +3952,7 @@ def wa_media(name: str):
     return FileResponse(str(f), media_type=mt, filename=name)
 
 
-@app.post("/api/wa/hook")
+@app.post("/api/openwa/hook")
 async def wa_hook(request: Request):
     """Incoming WhatsApp events from OpenWA. Verifies the HMAC signature, then handles the message off-thread."""
     import wa as wamod
@@ -3975,11 +3975,19 @@ async def wa_hook(request: Request):
 
 
 def _wa_handle(user, msg):
-    import wa as wamod
+    import wa as wamod, hashlib
+    uid = user["id"]
     try:
+        # file it in the same WhatsApp inbox the dashboard panel reads, so OpenWA messages show there
         try:
-            core.x("INSERT INTO notes(user_id,domain,title,body,ts) VALUES(?,?,?,?,?)",
-                   (user["id"], "whatsapp", msg["from"], msg["text"] or f"[{msg['type']}]", time.time()))
+            who = str(msg["from"]).split("@")[0]
+            kind = "voice" if msg["type"] in ("audio", "ptt", "voice") else ("media" if msg["type"] != "text" else "text")
+            dd = hashlib.sha1(f"{uid}|openwa|{msg.get('message_id') or (msg['from'] + '|' + msg['text'])}".encode()).hexdigest()
+            if not core.q("SELECT 1 FROM wa_inbox WHERE dedupe=?", (dd,), one=True):
+                core.x("INSERT INTO wa_inbox(user_id,chat,sender,text,kind,is_group,ts,dedupe) VALUES(?,?,?,?,?,?,?,?)",
+                       (uid, who, who, msg["text"] or f"[{msg['type']}]", kind,
+                        1 if msg["is_group"] else 0, msg.get("ts") or time.time(), dd))
+                core.log(uid, f"WhatsApp from {who}: {(msg['text'] or '[' + msg['type'] + ']')[:80]}", "voice")
         except Exception:
             pass
         s = core.settings(user)
@@ -4400,8 +4408,11 @@ def wa_rows(uid, only_new=False, limit=60):
 @app.get("/api/wa")
 def wa_list(user=Depends(auth)):
     uid = user["id"]
-    return {"on": bool(core.settings(user).get("wa_inbox")), "linked": bool(core.settings(user).get("phone_serial")),
-            "state": WA_STATE.get(uid), "messages": wa_rows(uid),
+    import wa as wamod
+    openwa = wamod.configured(user)      # OpenWA gives a WhatsApp inbox with no phone linked
+    return {"on": bool(core.settings(user).get("wa_inbox")) or openwa,
+            "linked": bool(core.settings(user).get("phone_serial")) or openwa,
+            "openwa": openwa, "state": WA_STATE.get(uid), "messages": wa_rows(uid),
             "unseen": core.q("SELECT COUNT(*) c FROM wa_inbox WHERE user_id=? AND seen=0", (uid,), one=True)["c"]}
 
 

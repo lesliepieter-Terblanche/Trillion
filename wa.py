@@ -195,7 +195,7 @@ def start_session(user, webhook=True):
     """Create/ensure the session and (optionally) point its webhook back at Trillion. Returns the API response."""
     cfg = {"autoReconnect": True}
     if webhook:
-        cfg["webhookUrl"] = public_base(user) + "/api/wa/hook"
+        cfg["webhookUrl"] = public_base(user) + "/api/openwa/hook"
         sec = hmac_secret(user)
         if sec:
             cfg["webhookSecret"] = sec
@@ -215,7 +215,7 @@ def start_session(user, webhook=True):
 def register_webhook(user):
     """Point an OpenWA webhook at Trillion's /api/wa/hook for incoming messages. Best-effort; ignored if the
     gateway version doesn't expose this endpoint (the session's config.webhookUrl already covers it)."""
-    body = {"url": public_base(user) + "/api/wa/hook",
+    body = {"url": public_base(user) + "/api/openwa/hook",
             "events": ["message.received", "session.status"]}
     sec = hmac_secret(user)
     if sec:
@@ -274,7 +274,7 @@ def send_voice(user, to, text):
     ogg = synth_voice_note(str(text or ""))
     if not ogg:
         return send_text(user, to, text)         # no voice available -> fall back to text so nothing is lost
-    url = public_base(user) + "/api/wa/media/" + ogg.name
+    url = public_base(user) + "/api/openwa/media/" + ogg.name
     return send_audio_url(user, to, url)
 
 
