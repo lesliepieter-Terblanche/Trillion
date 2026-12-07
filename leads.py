@@ -552,14 +552,23 @@ def send_whatsapp(user, lid, host, scheme="https"):
     if not lead["token"]:
         return {"error": "This lead has no generated site yet."}
     msg = _wa_message(user, lead, host, scheme)
-    try:
-        from pathlib import Path as _P
-        site = core.q("SELECT folder FROM gensites WHERE id=? AND user_id=?", (lead["site_id"], user["id"]), one=True) \
-            if lead["site_id"] else None
-        vid = _P(site["folder"]) / "pitch.mp4" if site and site["folder"] else None
-        phone.send_whatsapp(user, lead["phone"], msg, [str(vid)] if vid and vid.exists() else None)
-    except Exception as e:
-        return {"error": f"Could not send WhatsApp: {str(e)[:160]}"}
+    # OpenWA channel (no phone linked): send the pitch + preview link straight through the gateway. (The ADB
+    # path can also attach the pitch video; OpenWA sends the text + link, which carries the demo site.)
+    import wa as wamod
+    if wamod.configured(user) and not core.settings(user).get("phone_serial"):
+        try:
+            wamod.send_text(user, lead["phone"], msg)
+        except Exception as e:
+            return {"error": f"Could not send WhatsApp via OpenWA: {str(e)[:160]}"}
+    else:
+        try:
+            from pathlib import Path as _P
+            site = core.q("SELECT folder FROM gensites WHERE id=? AND user_id=?", (lead["site_id"], user["id"]), one=True) \
+                if lead["site_id"] else None
+            vid = _P(site["folder"]) / "pitch.mp4" if site and site["folder"] else None
+            phone.send_whatsapp(user, lead["phone"], msg, [str(vid)] if vid and vid.exists() else None)
+        except Exception as e:
+            return {"error": f"Could not send WhatsApp: {str(e)[:160]}"}
     core.x("UPDATE leads SET status=CASE WHEN status='site_created' THEN 'emailed' ELSE status END, "
            "emailed_at=COALESCE(emailed_at,?), note='WhatsApp sent', updated=? WHERE id=?", (_now(), _now(), lid))
     return {"ok": True, "to": lead["phone"], "via": "whatsapp"}
