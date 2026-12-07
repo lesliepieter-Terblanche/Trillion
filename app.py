@@ -2279,6 +2279,13 @@ def funnel_set(p: dict = Body(...), user=Depends(admin)):
     return {**res, **_funnel_state()}
 
 
+@app.get("/api/gmaps")
+def gmaps_state(user=Depends(auth)):
+    import gmaps
+    st = gmaps.status(user)
+    return {**st, "url": gmaps.base_url(user), "configured": gmaps.configured(user)}
+
+
 @app.post("/api/leads/find")
 def leads_find(p: dict = Body(...), user=Depends(auth)):
     q = (p.get("query") or "").strip()
@@ -3775,7 +3782,7 @@ EDITABLE = ["freevideo_url", "wake_word", "video_ai_images", "wa_inbox", "fast_a
             "video_engine", "cloud_video_model", "vision_model", "freevideo_hq", "truehome_stats_url", "animated_titles",
             "web_design_mode", "design_model",
             "wa_url", "wa_session", "wa_public_base", "wa_auto_reply", "wa_voice_notes", "funnel_dns",
-            "wa_poll", "wa_poll_seconds"]
+            "wa_poll", "wa_poll_seconds", "gmaps_url", "gmaps_depth"]
 
 
 @app.put("/api/settings")

@@ -64,6 +64,8 @@ DEFAULT_SETTINGS = {
     "wa_voice_notes": False,       # reply to incoming WhatsApp voice notes with a spoken voice note (off = reply in text)
     "wa_poll": True,               # pull new WhatsApps from OpenWA on a timer (webhooks are blocked by its SSRF guard)
     "wa_poll_seconds": 6,          # how often to check OpenWA for new messages
+    "gmaps_url": "",               # self-hosted google-maps-scraper URL (e.g. http://127.0.0.1:8080); empty = use Places API
+    "gmaps_depth": 0,              # how deep the scraper scrolls per search (0 = auto from the requested count)
     "funnel_dns": "",              # this PC's Tailscale Funnel hostname, if known (used to build public URLs)
 }
 SECRET_NAMES = ["gemini", "anthropic", "elevenlabs", "pixabay", "google_places", "replicate", "truehome_stats",

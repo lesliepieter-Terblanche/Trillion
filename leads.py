@@ -59,7 +59,7 @@ def find_and_build(user, query, limit=10, progress=None):
     import web
     say = progress or (lambda t: None)
     say(f"Searching Google Maps for: {query}")
-    res = maps.search(user, query, limit=limit, only_no_website=True)
+    res = maps.search(user, query, limit=limit, only_no_website=True, progress=say)
     if res.get("error"):
         return res
     found = res.get("leads") or []

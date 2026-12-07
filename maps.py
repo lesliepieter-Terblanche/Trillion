@@ -199,8 +199,13 @@ def _info_from_new(p, key, link=""):
     }
 
 
-def search(user, query, limit=20, only_no_website=True):
-    """Find businesses for a 'type in area' query, keep the ones with no website (your leads)."""
+def search(user, query, limit=20, only_no_website=True, progress=None):
+    """Find businesses for a 'type in area' query, keep the ones with no website (your leads).
+    Prefers the free local google-maps-scraper when it's set up (richer, bulk, with emails); otherwise the
+    Google Places API."""
+    import gmaps
+    if gmaps.configured(user):
+        return gmaps.search(user, query, limit, only_no_website, progress=progress)
     key = key_for(user)
     if not key:
         return {"error": "Add a free Google Places key first (on the Web Studio page)."}
