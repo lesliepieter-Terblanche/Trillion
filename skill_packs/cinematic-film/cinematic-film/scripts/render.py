@@ -74,7 +74,7 @@ def worker(args):
     out = pathlib.Path(out)
     if out.exists() and out.stat().st_size > 0:        # resume: this segment is already done
         return f0, f1, 0.0
-    part = out.with_name(out.name + ".part")           # write to a temp name, rename only on success
+    part = out.with_name(out.stem + ".partial" + out.suffix)   # temp name keeps .mp4 so ffmpeg picks the muxer
     film, r, _ = make(project, size)
     ff = subprocess.Popen(["ffmpeg", "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{r.W}x{r.H}",
                            "-r", str(film.fps), "-i", "-", *encoder_args(r.W, crf), str(part)], stdin=subprocess.PIPE)
@@ -152,7 +152,7 @@ def main():
     seg = max(1, round(a.seg * fps))                       # frames per segment (default ~12s)
     segments = [(s, min(f1, s + seg)) for s in range(f0, f1, seg)]
     work = proj / "out" / "chunks"; work.mkdir(parents=True, exist_ok=True)
-    for stale in work.glob("*.part"):                      # clear half-written leftovers from a killed run
+    for stale in work.glob("*.partial.mp4"):               # clear half-written leftovers from a killed run
         stale.unlink(missing_ok=True)
     tag = f"{w}x{h}_crf{a.crf}"
     paths = [work / f"seg_{s:08d}_{e:08d}_{tag}.mp4" for s, e in segments]
