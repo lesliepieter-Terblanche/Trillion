@@ -1,0 +1,5 @@
+Source: https://github.com/Moh4696/cinematic-skill
+License: MIT (see LICENSE)
+Note: render.py patched for Trillion to render in fixed resumable segments
+(out/chunks/, --seg seconds) that are reused on re-run, never restarting from
+scratch. Default render size is 1080p (1920x1080).
