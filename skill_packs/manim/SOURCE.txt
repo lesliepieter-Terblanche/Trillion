@@ -1,0 +1,4 @@
+Source: Manim Community (https://www.manim.community) — MIT. Skill authored for Trillion.
+Note: Manim needs its native dependency (ManimPango/Cairo). Setup installs it as an optional
+step; if it is missing, run Setup again. The dependency-free chart-video engine
+(POST /api/video/chart) makes graphical videos without Manim.

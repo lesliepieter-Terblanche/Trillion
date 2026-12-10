@@ -4195,6 +4195,38 @@ def video_short(p: dict = Body(...), user=Depends(auth)):
     return {"ok": True, "task": tid, "out_name": out.name}
 
 
+@app.post("/api/video/chart")
+def video_chart(p: dict = Body(...), user=Depends(auth)):
+    """Animated graphical video from numbers (bar comparison). Free/local: matplotlib + ffmpeg, 1080p,
+    plays everywhere. Body: items [[label,value],...], title, subtitle, unit, highlight (index),
+    callout [big,small], tagline, seconds, accent, fmt ('landscape'|'vertical')."""
+    import chartvideo
+    items = p.get("items") or []
+    if not items:
+        raise HTTPException(400, "Need 'items': a list of [label, value] pairs.")
+    name = re.sub(r"[^A-Za-z0-9]+", "-", str(p.get("title") or "chart")).strip("-")[:40] or "chart"
+    out = core.out_dir(user, "Trillion Videos") / f"{name}.mp4"
+    tid = core.add_task(user["id"], f"Rendering chart video: {p.get('title') or name}")
+
+    def work():
+        try:
+            co = p.get("callout")
+            res = chartvideo.bar_video(
+                [(str(a), float(b)) for a, b in items], out,
+                title=str(p.get("title") or ""), subtitle=str(p.get("subtitle") or ""),
+                unit=str(p.get("unit") or ""), highlight=p.get("highlight"),
+                callout=(tuple(co) if isinstance(co, (list, tuple)) and co else None),
+                tagline=str(p.get("tagline") or ""), seconds=int(p.get("seconds") or 12),
+                accent=str(p.get("accent") or "#4e9bcd"), fmt=str(p.get("fmt") or "landscape"))
+            core.set_task(tid, status="completed",
+                          detail=f"Done - {res['seconds']}s {res['width']}x{res['height']} chart video, saved {out.name}")
+        except Exception as e:
+            core.set_task(tid, status="failed", detail=f"Couldn't render the chart video: {e}")
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "task": tid, "out_name": out.name}
+
+
 @app.get("/api/notes")
 def notes(query: str = "", user=Depends(auth)):
     if query:

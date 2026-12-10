@@ -55,6 +55,13 @@ if ($LASTEXITCODE -ne 0) { Write-Host "Skipped casting/camera extras; everything
 & .\.venv\Scripts\python.exe -m pip install --quiet opencv-python
 if ($LASTEXITCODE -ne 0) { Write-Host "Skipped OpenCV; the webcam still works through ffmpeg." -ForegroundColor DarkYellow }
 
+# Optional: Manim for math/diagram "graphical" videos (the cinematic-film skill's richer sibling).
+# It has a native dependency (ManimPango); if its wheel is unavailable it is skipped, and the
+# dependency-free chart-video engine still makes graphical videos.
+Step "Adding Manim for diagram/graph videos (optional)"
+& .\.venv\Scripts\python.exe -m pip install --quiet manim
+if ($LASTEXITCODE -ne 0) { Write-Host "Skipped Manim; chart videos still work without it." -ForegroundColor DarkYellow }
+
 if (-not $SkipModels) {
   Step "Downloading the local models (about 15 GB the first time)"
   if (-not (Works "ollama" "list")) { Start-Process "ollama" "serve" -WindowStyle Hidden; Start-Sleep 5 }
