@@ -1123,7 +1123,10 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
   </div>
   <div class="panel" id="find-panel" style="gap:10px;border-color:var(--a)">
     <b>Find leads &amp; auto-build</b>
-    <div class="muted" style="font-size:12px">Search a type of business in an area. Trillion finds the ones with <b>no website</b>, and builds a premium site for each — they appear below as leads ready to pitch. Needs your Google Places key (saved on the Web Studio page).</div>
+    <div class="muted" style="font-size:12px">Search a type of business in an area. Trillion finds the ones with <b>no website</b>, and builds a premium site for each — they appear below as leads ready to pitch. Uses your free Google Maps scraper when set up (phone + email, no key), otherwise your Google Places key.</div>
+    <div class="two"><label class="field" style="flex:2"><span>Google Maps scraper URL (free — optional)</span><input id="gmaps-url" placeholder="http://127.0.0.1:8080"></label>
+      <div style="display:flex;gap:8px;align-items:flex-end"><button class="btn" id="gmaps-save">SAVE</button><button class="btn" id="gmaps-test">TEST</button></div></div>
+    <div class="msg" id="gmaps-msg" style="font-size:13px"></div>
     <div class="two"><label class="field" style="flex:2"><span>Search</span><input id="find-q" placeholder="barbers in Roodepoort"></label>
       <label class="field" style="max-width:120px"><span>Max</span><select id="find-n"><option>5</option><option selected>10</option><option>15</option><option>20</option></select></label></div>
     <div class="btns" style="justify-content:flex-start"><button class="btn pri" id="find-go">FIND &amp; BUILD</button></div>
@@ -1912,7 +1915,11 @@ $('mon-go')&&($('mon-go').onclick=async()=>{const ready=monScenes.filter(s=>s.id
   let n=0;const t=setInterval(()=>{n++;loadVideos();if(n>30)clearInterval(t);},10000);});
 // ---------- Campaign dashboard ----------
 const LEAD_BADGE={site_created:['Site made','#8a8a9a'],emailed:['Emailed','#3b82f6'],followed_up:['Followed up','#6366f1'],replied:['Replied','#22c55e'],accepted:['Accepted','#16a34a'],declined:['Declined','#ef4444']};
-async function loadDash(){try{drawDash(await (await api('/api/leads')).json());}catch(e){}}
+async function loadDash(){try{drawDash(await (await api('/api/leads')).json());}catch(e){} gmapsState();}
+async function gmapsState(){try{const g=await (await api('/api/gmaps')).json();const u=$('gmaps-url'),m=$('gmaps-msg');if(u&&!u.dataset.touched)u.value=g.url||'';if(m&&!m.dataset.busy){if(g.configured){m.className='msg '+(g.ok?'ok':'bad');m.textContent=g.note||'';}else{m.className='msg muted';m.textContent='No scraper set — using Google Places. Add the free Maps scraper URL (phone + email, no key).';}}}catch(e){}}
+$('gmaps-url')&&($('gmaps-url').oninput=()=>{$('gmaps-url').dataset.touched=1;});
+$('gmaps-save')&&($('gmaps-save').onclick=async()=>{const m=$('gmaps-msg');m.dataset.busy=1;m.className='msg muted';m.textContent='Saving…';try{await api('/api/settings',{json:{gmaps_url:$('gmaps-url').value.trim()}});m.className='msg ok';m.textContent='Saved.';delete $('gmaps-url').dataset.touched;}catch(e){m.className='msg bad';m.textContent=e.message;}delete m.dataset.busy;gmapsState();});
+$('gmaps-test')&&($('gmaps-test').onclick=async()=>{const m=$('gmaps-msg');m.dataset.busy=1;m.className='msg muted';m.textContent='Testing the scraper…';try{const g=await (await api('/api/gmaps')).json();m.className='msg '+(g.ok?'ok':'bad');m.textContent=g.note||(g.ok?'Connected.':'Not reachable — is the scraper Docker container running?');}catch(e){m.className='msg bad';m.textContent=e.message;}delete m.dataset.busy;});
 function drawDash(d){
   const g=d.gmail||{};$('gm-pill').textContent=g.connected?('connected · '+g.address):'not connected';$('gm-pill').className='pill'+(g.connected?' on':'');
   $('gm-connect').hidden=!!g.connected;$('gm-disc').hidden=!g.connected;
