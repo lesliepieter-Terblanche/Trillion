@@ -4227,6 +4227,41 @@ def video_chart(p: dict = Body(...), user=Depends(auth)):
     return {"ok": True, "task": tid, "out_name": out.name}
 
 
+@app.post("/api/video/stickman")
+def video_stickman(p: dict = Body(...), user=Depends(auth)):
+    """Code-drawn stick-figure animation (What If style). Body: beats [...], texts [...], seconds,
+    bg (dusk|midnight|day|void|sunset), audio (a narration file path), captions (an .ass path),
+    figures [...], title (for the filename). Free/local, 1080p, resumable."""
+    import stickman
+    beats = p.get("beats") or []
+    if not beats:
+        raise HTTPException(400, "Need 'beats': the action timeline.")
+    audio = None
+    if p.get("audio"):
+        try:
+            audio = str(tools.resolve(user, str(p["audio"])))
+        except PermissionError as e:
+            raise HTTPException(403, str(e))
+    name = re.sub(r"[^A-Za-z0-9]+", "-", str(p.get("title") or "stickman")).strip("-")[:40] or "stickman"
+    out = core.out_dir(user, "Trillion Videos") / f"{name}.mp4"
+    tid = core.add_task(user["id"], f"Animating stick-figure video: {p.get('title') or name}")
+
+    def work():
+        try:
+            res = stickman.render(
+                beats, out, seconds=float(p.get("seconds") or 8),
+                texts=p.get("texts") or [], audio=audio, captions_ass=p.get("captions"),
+                bg=str(p.get("bg") or "dusk"), figures=p.get("figures"),
+                progress=lambda m: core.set_task(tid, detail=m))
+            core.set_task(tid, status="completed",
+                          detail=f"Done - {res['seconds']}s stick-figure animation, saved {out.name}")
+        except Exception as e:
+            core.set_task(tid, status="failed", detail=f"Couldn't animate it: {e}")
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "task": tid, "out_name": out.name}
+
+
 @app.get("/api/notes")
 def notes(query: str = "", user=Depends(auth)):
     if query:
