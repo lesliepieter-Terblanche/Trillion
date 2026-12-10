@@ -4159,6 +4159,42 @@ def video_tighten(p: dict = Body(...), user=Depends(auth)):
     return {"ok": True, "task": tid, "out_name": out.name}
 
 
+@app.post("/api/video/short")
+def video_short(p: dict = Body(...), user=Depends(auth)):
+    """Turn a long video into a captioned vertical Short (9:16, 1080x1920). If start/end aren't given,
+    the best-speech window is picked automatically. Writes a new file; never touches the original."""
+    import shorts
+    try:
+        src = tools.resolve(user, str(p.get("path") or ""))
+    except PermissionError as e:
+        raise HTTPException(403, str(e))
+    if not src.is_file():
+        raise HTTPException(404, "File not found")
+    out = core.out_dir(user, "Trillion Videos") / f"{src.stem}-short.mp4"
+    tid = core.add_task(user["id"], f"Making a Short from {src.name}")
+
+    def work():
+        try:
+            start, end = p.get("start"), p.get("end")
+            if start is None and end is None:
+                pick = shorts.pick_highlights(str(src), want=1, length=float(p.get("length") or 40))[0]
+                start, end = pick["start"], pick["end"]
+                core.set_task(tid, detail=f"Picked {start:.0f}-{end:.0f}s")
+            res = shorts.make_short(
+                src, out, start=float(start or 0), end=(float(end) if end else None),
+                mode=str(p.get("mode") or "crop"), lang=str(p.get("lang") or "en"),
+                caption=bool(p.get("caption", True)),
+                progress=lambda m: core.set_task(tid, detail=m))
+            core.set_task(tid, status="completed",
+                          detail=f"Done - {res['seconds']}s vertical Short"
+                                 f"{' with captions' if res['captioned'] else ''}, saved {out.name}")
+        except Exception as e:
+            core.set_task(tid, status="failed", detail=f"Couldn't make the Short: {e}")
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "task": tid, "out_name": out.name}
+
+
 @app.get("/api/notes")
 def notes(query: str = "", user=Depends(auth)):
     if query:
