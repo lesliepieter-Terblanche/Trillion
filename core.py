@@ -116,6 +116,9 @@ CREATE TABLE IF NOT EXISTS notes(id INTEGER PRIMARY KEY, user_id INTEGER, title 
 CREATE TABLE IF NOT EXISTS usage(day TEXT, user_id INTEGER, provider TEXT, calls INTEGER DEFAULT 0,
   PRIMARY KEY(day, user_id, provider));
 CREATE TABLE IF NOT EXISTS steps(id INTEGER PRIMARY KEY, task_id INTEGER, ts REAL, kind TEXT, name TEXT, label TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS studio_videos(id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, topic TEXT,
+  type TEXT DEFAULT 'long', title TEXT DEFAULT '', status TEXT DEFAULT 'draft', voice TEXT DEFAULT '',
+  shorts INTEGER DEFAULT 0, post_at TEXT DEFAULT '', youtube_id TEXT DEFAULT '', created REAL, updated REAL);
 """
 
 

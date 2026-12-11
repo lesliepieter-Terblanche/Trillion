@@ -62,6 +62,12 @@ Step "Adding Manim for diagram/graph videos (optional)"
 & .\.venv\Scripts\python.exe -m pip install --quiet manim
 if ($LASTEXITCODE -ne 0) { Write-Host "Skipped Manim; chart videos still work without it." -ForegroundColor DarkYellow }
 
+# Channel Studio: free voiceover (edge-tts), cairo animation (pycairo) and YouTube upload. All pip wheels
+# on Windows, no system installs. A failure here never blocks the rest of setup.
+Step "Adding Channel Studio (voiceover, animation, YouTube) (optional)"
+& .\.venv\Scripts\python.exe -m pip install --quiet edge-tts pycairo google-api-python-client google-auth-oauthlib
+if ($LASTEXITCODE -ne 0) { Write-Host "Skipped some Channel Studio extras; re-run Setup if you want them." -ForegroundColor DarkYellow }
+
 if (-not $SkipModels) {
   Step "Downloading the local models (about 15 GB the first time)"
   if (-not (Works "ollama" "list")) { Start-Process "ollama" "serve" -WindowStyle Hidden; Start-Sleep 5 }

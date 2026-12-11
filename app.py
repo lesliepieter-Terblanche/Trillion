@@ -4262,6 +4262,107 @@ def video_stickman(p: dict = Body(...), user=Depends(auth)):
     return {"ok": True, "task": tid, "out_name": out.name}
 
 
+# ---------- Channel Studio ----------
+@app.get("/api/studio/voices")
+def studio_voices(user=Depends(auth)):
+    import channelstudio as cs
+    return cs.VOICES
+
+
+@app.post("/api/studio/new")
+def studio_new(p: dict = Body(...), user=Depends(auth)):
+    """Create a project from the menu and return the ready Claude prompt (scripts come from Claude)."""
+    import channelstudio as cs
+    menu = p.get("menu") or p
+    if not (menu.get("topic") or "").strip():
+        raise HTTPException(400, "Pick a topic first.")
+    return cs.new_project(user, menu)
+
+
+@app.post("/api/studio/script")
+def studio_script(p: dict = Body(...), user=Depends(auth)):
+    """Save Claude's pasted script; nothing else runs until this succeeds."""
+    import channelstudio as cs
+    try:
+        return cs.save_script(user, str(p.get("slug") or ""), str(p.get("script") or ""))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/studio/start")
+def studio_start(p: dict = Body(...), user=Depends(auth)):
+    """Voiceover -> render (resumable) -> Shorts, in the background."""
+    import channelstudio as cs
+    slug = str(p.get("slug") or "")
+    tid = core.add_task(user["id"], f"Channel Studio: rendering {slug}")
+
+    def work():
+        try:
+            r = cs.start(user, slug, progress=lambda m: core.set_task(tid, detail=m))
+            core.set_task(tid, status="completed",
+                          detail=f"Rendered {r['seconds']}s" + (f", {len(r['shorts'])} Short(s)" if r.get("shorts") else ""))
+        except Exception as e:
+            core.set_task(tid, status="failed", detail=f"Render failed: {e}")
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "task": tid}
+
+
+@app.post("/api/studio/schedule")
+def studio_schedule(p: dict = Body(...), user=Depends(auth)):
+    """Set the post date/time (SAST) + title/description and return a preview. No upload yet."""
+    import channelstudio as cs
+    try:
+        return cs.set_schedule(user, str(p.get("slug") or ""), str(p.get("post_at") or ""),
+                               title=p.get("title"), description=p.get("description"))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/studio/upload")
+def studio_upload(p: dict = Body(...), user=Depends(auth)):
+    """Only after the user confirms: upload as private with publishAt so YouTube posts it even if the PC is off."""
+    import channelstudio as cs
+    if not p.get("confirm"):
+        raise HTTPException(400, "Upload needs your confirmation.")
+    slug = str(p.get("slug") or "")
+    tid = core.add_task(user["id"], f"Channel Studio: uploading {slug}")
+
+    def work():
+        try:
+            r = cs.confirm_upload(user, slug, progress=lambda m: core.set_task(tid, detail=m))
+            core.set_task(tid, status="completed", detail=f"Uploaded ({r['privacy']}) {r['url']}")
+        except Exception as e:
+            core.set_task(tid, status="failed", detail=f"Upload failed: {e}")
+
+    threading.Thread(target=work, daemon=True).start()
+    return {"ok": True, "task": tid}
+
+
+@app.get("/api/studio/log")
+def studio_log(user=Depends(auth)):
+    import channelstudio as cs
+    return cs.log(user)
+
+
+@app.get("/api/studio/video/{slug}")
+def studio_video(slug: str, user=Depends(auth)):
+    import channelstudio as cs
+    f = cs.project_dir(user, slug) / "video.mp4"
+    if not f.exists():
+        raise HTTPException(404, "No video yet")
+    return FileResponse(str(f), media_type="video/mp4", filename=f"{slug}.mp4")
+
+
+@app.get("/api/studio/thumb/{slug}")
+def studio_thumb(slug: str, user=Depends(auth)):
+    import channelstudio as cs
+    f = cs.project_dir(user, slug) / "thumb.jpg"
+    if not f.exists():
+        raise HTTPException(404, "No thumbnail yet")
+    return FileResponse(str(f), media_type="image/jpeg")
+
+
 @app.get("/api/notes")
 def notes(query: str = "", user=Depends(auth)):
     if query:

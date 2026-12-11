@@ -389,6 +389,7 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     <button data-v="projects">PROJECTS</button>
     <button data-v="phone">PHONE</button>
     <button data-v="videos">VIDEOS</button>
+    <button data-v="studio">CHANNEL STUDIO</button>
     <button data-v="files">FILES</button>
     <button data-v="sites">WEBSITES</button>
     <button data-v="apps">APPS</button>
@@ -994,6 +995,53 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     <div class="muted" id="th-when" style="font-size:12px"></div>
   </div>
 </div>
+<div class="view" id="v-studio">
+  <h2>Channel Studio</h2>
+  <div class="muted">A free, local pipeline for your faceless channel. Scripts always come from Claude — Trillion builds the prompt, you paste the script back, then it makes the voiceover, renders your animation and schedules the upload.</div>
+
+  <div class="panel"><b>1 · Set it up</b>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-top:8px">
+      <label class="field" style="flex:2;min-width:200px"><span>Topic (the X in "How X Makes Money")</span><input id="st-topic" placeholder="Netflix"></label>
+      <label class="field" style="min-width:140px"><span>Video type</span><select id="st-type"><option value="long">Long</option><option value="short">Short</option><option value="both">Both</option></select></label>
+      <label class="field" style="min-width:120px"><span>Length (min)</span><input id="st-len" type="number" value="8" min="1" max="30"></label>
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <label class="field" style="flex:2;min-width:220px"><span>Voice (edge-tts, free)</span><select id="st-voice"></select></label>
+      <label class="tickrow" style="align-self:end;min-width:160px"><input type="checkbox" id="st-shorts"><span>Also cut a Short</span></label>
+    </div>
+    <div class="btns" style="justify-content:flex-start"><button class="btn pri" id="st-build">BUILD CLAUDE PROMPT</button></div>
+    <div class="msg muted" id="st-msg" style="display:none"></div>
+  </div>
+
+  <div class="panel" id="st-prompt-panel" style="display:none"><b>2 · Prompt copied — paste Claude's script back</b>
+    <div class="muted" style="font-size:13px">I copied the prompt to your clipboard and opened claude.ai. Paste it into Claude, then paste Claude's finished script below. Nothing runs until you do.</div>
+    <textarea id="st-script" rows="8" placeholder="Paste Claude's script here ([SCENE 1] / NARRATION / ON-SCREEN …)" style="width:100%;margin-top:8px"></textarea>
+    <div class="btns" style="justify-content:flex-start"><button class="btn" id="st-copy">COPY PROMPT AGAIN</button><button class="btn pri" id="st-savescript">SAVE SCRIPT</button></div>
+    <div class="msg muted" id="st-smsg" style="display:none"></div>
+  </div>
+
+  <div class="panel" id="st-render-panel" style="display:none"><b>3 · Make the video</b>
+    <div class="muted" style="font-size:13px">Free voiceover → render your cairo animation at 1080p/30fps (one file per scene, resumes if interrupted) → join → cut the Short if you chose one.</div>
+    <div class="btns" style="justify-content:flex-start"><button class="btn pri" id="st-start">START RENDER</button></div>
+    <div id="st-video" style="margin-top:10px"></div>
+  </div>
+
+  <div class="panel" id="st-sched-panel" style="display:none"><b>4 · Schedule &amp; upload</b>
+    <div style="display:flex;gap:10px;flex-wrap:wrap">
+      <label class="field" style="flex:2;min-width:220px"><span>Title</span><input id="st-title"></label>
+      <label class="field" style="min-width:200px"><span>Post date &amp; time (your time)</span><input id="st-when" type="datetime-local"></label>
+    </div>
+    <label class="field"><span>Description</span><textarea id="st-desc" rows="3" style="width:100%"></textarea></label>
+    <div class="btns" style="justify-content:flex-start"><button class="btn" id="st-preview">PREVIEW</button></div>
+    <div id="st-previewbox" style="margin-top:10px"></div>
+  </div>
+
+  <div class="panel"><b>5 · Your videos</b><div id="st-log" style="margin-top:8px"><div class="muted">None yet.</div></div></div>
+
+  <div class="panel"><b>One-time Google (YouTube) setup</b>
+    <div class="muted" id="st-guide" style="font-size:13px;line-height:1.6"></div>
+  </div>
+</div>
 <div class="view" id="v-videos">
   <h2>Videos</h2>
   <div class="panel"><b>Make a video</b>
@@ -1296,7 +1344,7 @@ const api=async(u,o={})=>{if(o.json!==undefined){o.method=o.method||'POST';o.hea
 const hm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false});
 let hold=0,S=null,sending=false,speakNext=false,settingsLoaded=false,cwd='';
 
-const LOADERS={apps:()=>loadApps(),growth:()=>loadGrowth(),vendors:()=>loadVendors(),boardroom:()=>loadBoardroom(),sites:()=>{loadSites();loadClones();},bible:()=>{if(S&&!S.bible_on){go('control');return;}loadBible();},store:()=>{if(S&&!S.store_on){go('control');return;}loadStore(true);snEbooks();},truehome:()=>loadTrueHome(),projects:()=>loadProjects(),workflow:()=>wfLoad(),phone:()=>loadPhonePage(),routines:()=>loadRoutines(),files:()=>{loadEbooks();loadFiles(cwd);loadStorage();},memory:()=>loadNotes(''),videos:()=>loadVideos(),web:()=>{loadWeb();wbKeyState();wbPexelsState();},dashboard:()=>loadDash(),skills:()=>loadSkills(),settings:()=>{loadSettings();micSettingsShow();loadBackup();kokoroState();},family:()=>loadFamily(),commands:()=>drawCommands(),more:()=>drawMore()};
+const LOADERS={apps:()=>loadApps(),growth:()=>loadGrowth(),vendors:()=>loadVendors(),boardroom:()=>loadBoardroom(),sites:()=>{loadSites();loadClones();},bible:()=>{if(S&&!S.bible_on){go('control');return;}loadBible();},store:()=>{if(S&&!S.store_on){go('control');return;}loadStore(true);snEbooks();},truehome:()=>loadTrueHome(),projects:()=>loadProjects(),studio:()=>loadStudio(),workflow:()=>wfLoad(),phone:()=>loadPhonePage(),routines:()=>loadRoutines(),files:()=>{loadEbooks();loadFiles(cwd);loadStorage();},memory:()=>loadNotes(''),videos:()=>loadVideos(),web:()=>{loadWeb();wbKeyState();wbPexelsState();},dashboard:()=>loadDash(),skills:()=>loadSkills(),settings:()=>{loadSettings();micSettingsShow();loadBackup();kokoroState();},family:()=>loadFamily(),commands:()=>drawCommands(),more:()=>drawMore()};
 let VIEW='control';
 function go(v){
   VIEW=v;try{if(v!=='settings'&&mtTimer)micTestStop();}catch(e){}
@@ -2775,6 +2823,84 @@ $('sn-go').onclick=async()=>{const m=$('sn-msg'),b=$('sn-go'),name=$('sn-name').
   b.disabled=false;delete b.dataset.armed;b.textContent='CREATE PRODUCT';b.classList.remove('red');};
 $('st-every').onchange=async()=>{try{ST=await (await api('/api/store/every',{json:{every:+$('st-every').value}})).json();drawStore();}catch(e){$('st-err').textContent=e.message;}};
 $('st-off').onclick=async()=>{if(!twice($('st-off'),'DISCONNECT STORE?'))return;ST=await (await api('/api/store',{method:'DELETE'})).json();drawStore();};
+// ---- channel studio ----
+let stSlug=null, stPrompt='';
+const ST_GUIDE=`<b>Do this once so Trillion can post to YouTube.</b> All free.<br>
+1. Go to <b>console.cloud.google.com</b> → create a project (e.g. "Channel Studio").<br>
+2. APIs &amp; Services → Library → search <b>YouTube Data API v3</b> → Enable.<br>
+3. APIs &amp; Services → OAuth consent screen → User type <b>External</b> → fill app name + your email → add yourself under <b>Test users</b> (keeps it in testing, no verification needed).<br>
+4. APIs &amp; Services → Credentials → Create credentials → <b>OAuth client ID</b> → Application type <b>Desktop app</b> → Create → <b>Download JSON</b>.<br>
+5. Rename the file to <b>client_secret.json</b> and drop it in Trillion's <b>channel</b> folder (Files → channel).<br>
+6. The first upload opens your browser to sign in once; after that the token is saved locally and it just works.`;
+async function loadStudio(){
+  try{const vs=await (await api('/api/studio/voices')).json();$('st-voice').innerHTML=vs.map(v=>`<option value="${v.id}">${esc(v.label)}</option>`).join('');}catch(e){}
+  $('st-guide').innerHTML=ST_GUIDE;
+  stLog();
+}
+async function stLog(){
+  let rows=[];try{rows=await (await api('/api/studio/log')).json();}catch(e){}
+  $('st-log').innerHTML=rows.length?rows.map(r=>`<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--edge2);padding:8px 10px;font-size:14px;flex-wrap:wrap">
+    <span style="flex:1;min-width:160px;font-weight:700">${esc(r.title||r.topic||r.slug)}</span>
+    <span class="pill">${esc(r.type)}</span><span class="pill ${r.status==='error'?'bad':(r.status==='scheduled'||r.status==='uploaded'||r.status==='rendered'?'ok':'')}">${esc(r.status)}</span>
+    ${r.post_at?`<span class="muted">${esc(r.post_at.replace('T',' '))}</span>`:''}
+    ${r.youtube_id?`<a class="btn" style="min-height:30px;font-size:12px" href="https://youtu.be/${esc(r.youtube_id)}" target="_blank" rel="noopener">OPEN</a>`:''}</div>`).join(''):'<div class="muted">None yet.</div>';
+}
+function stShow(id){$(id).style.display='';}
+async function stCopy(){try{await navigator.clipboard.writeText(stPrompt);return true;}catch(e){return false;}}
+$('st-build').onclick=async()=>{
+  const m=$('st-msg');const menu={topic:$('st-topic').value.trim(),type:$('st-type').value,length:+$('st-len').value||8,voice:$('st-voice').value,shorts:$('st-shorts').checked};
+  if(!menu.topic){m.style.display='';m.className='msg bad';m.textContent='Enter a topic first.';return;}
+  m.style.display='';m.className='msg muted';m.textContent='Building your prompt…';
+  try{const r=await (await api('/api/studio/new',{json:{menu}})).json();stSlug=r.slug;stPrompt=r.prompt;
+    const ok=await stCopy();window.open('https://claude.ai/new','_blank');
+    m.className='msg ok';m.textContent=(ok?'Prompt copied to your clipboard and ':'')+'claude.ai opened. Paste the prompt into Claude, then paste its script below.';
+    stShow('st-prompt-panel');$('st-prompt-panel').scrollIntoView({behavior:'smooth'});
+  }catch(e){m.className='msg bad';m.textContent=e.message;}
+};
+$('st-copy').onclick=async()=>{const ok=await stCopy();const m=$('st-smsg');m.style.display='';m.className='msg '+(ok?'ok':'bad');m.textContent=ok?'Prompt copied again.':'Could not access clipboard.';};
+$('st-savescript').onclick=async()=>{
+  const m=$('st-smsg');const script=$('st-script').value.trim();
+  if(!script){m.style.display='';m.className='msg bad';m.textContent='Paste the script first.';return;}
+  m.style.display='';m.className='msg muted';m.textContent='Saving the script…';
+  try{const r=await (await api('/api/studio/script',{json:{slug:stSlug,script}})).json();
+    m.className='msg ok';m.textContent=`Saved: ${r.scenes} scene(s), ${r.sources} source(s)`+(r.shorts?`, ${r.shorts} short scene(s)`:'')+'.';
+    stShow('st-render-panel');$('st-render-panel').scrollIntoView({behavior:'smooth'});
+  }catch(e){m.className='msg bad';m.textContent=e.message;}
+};
+$('st-start').onclick=async()=>{
+  const b=$('st-start');b.disabled=true;b.textContent='RENDERING…';
+  try{await api('/api/studio/start',{json:{slug:stSlug}});}catch(e){b.disabled=false;b.textContent='START RENDER';alertMsg(e.message);return;}
+  const poll=setInterval(async()=>{let rows=[];try{rows=await (await api('/api/studio/log')).json();}catch(e){return;}
+    const row=rows.find(x=>x.slug===stSlug);if(!row)return;
+    if(row.status==='rendered'){clearInterval(poll);b.disabled=false;b.textContent='START RENDER';
+      $('st-video').innerHTML=`<video controls style="width:100%;max-width:640px;border-radius:8px" src="/api/studio/video/${stSlug}?t=${Date.now()}"></video>`;
+      $('st-title').value=row.title||'';stShow('st-sched-panel');$('st-sched-panel').scrollIntoView({behavior:'smooth'});stLog();}
+    else if(row.status==='error'){clearInterval(poll);b.disabled=false;b.textContent='START RENDER';alertMsg('Render failed — check the task list.');}
+  },3000);
+};
+$('st-preview').onclick=async()=>{
+  const when=$('st-when').value;if(!when){alertMsg('Pick a post date and time.');return;}
+  try{const r=await (await api('/api/studio/schedule',{json:{slug:stSlug,post_at:when,title:$('st-title').value.trim(),description:$('st-desc').value}})).json();
+    const p=r.preview;
+    $('st-previewbox').innerHTML=`<div style="border:1px solid var(--edge2);padding:12px;border-radius:8px">
+      <div style="display:flex;gap:12px;flex-wrap:wrap">
+      ${p.has_thumb?`<img src="/api/studio/thumb/${stSlug}?t=${Date.now()}" style="width:240px;border-radius:6px">`:''}
+      <div style="flex:1;min-width:220px"><div style="font-weight:700;font-size:16px">${esc(p.title)}</div>
+      <div class="muted" style="white-space:pre-wrap;font-size:13px;margin-top:6px;max-height:120px;overflow:auto">${esc(p.description||'')}</div>
+      <div style="margin-top:8px"><b>Posts:</b> ${esc(p.post_at_local.replace('T',' '))} (your time) · private until then</div></div></div>
+      <div class="btns" style="justify-content:flex-start;margin-top:10px"><button class="btn pri" id="st-confirm">CONFIRM &amp; UPLOAD</button></div>
+      <div class="msg muted" id="st-umsg" style="display:none"></div></div>`;
+    $('st-confirm').onclick=async()=>{
+      const b=$('st-confirm');b.disabled=true;b.textContent='UPLOADING…';const um=$('st-umsg');um.style.display='';um.className='msg muted';um.textContent='Uploading… the first time opens your browser to sign in to YouTube.';
+      try{await api('/api/studio/upload',{json:{slug:stSlug,confirm:true}});}catch(e){b.disabled=false;b.textContent='CONFIRM & UPLOAD';um.className='msg bad';um.textContent=e.message;return;}
+      const poll=setInterval(async()=>{let rows=[];try{rows=await (await api('/api/studio/log')).json();}catch(e){return;}
+        const row=rows.find(x=>x.slug===stSlug);if(!row)return;
+        if(['scheduled','uploaded'].includes(row.status)){clearInterval(poll);um.className='msg ok';um.textContent='Done — scheduled on YouTube'+(row.youtube_id?' ('+row.youtube_id+')':'')+'. It posts at your chosen time even if your PC is off.';stLog();}
+        else if(row.status==='error'){clearInterval(poll);b.disabled=false;b.textContent='CONFIRM & UPLOAD';um.className='msg bad';um.textContent='Upload failed — check the task list (is client_secret.json in the channel folder?).';}
+      },3000);
+    };
+  }catch(e){alertMsg(e.message);}
+};
 // ---- projects ----
 const ago=t=>{if(!t)return 'never';const d=(Date.now()/1000-t);return d<3600?Math.max(1,Math.round(d/60))+' min ago':(d<86400?Math.round(d/3600)+' h ago':Math.round(d/86400)+' days ago');};
 async function loadProjects(){
