@@ -247,9 +247,30 @@ def start(user):
     return _post(user, f"/sessions/{resolved_session(user)}/start", {}, timeout=40)
 
 
-def _is_inactive(err):
-    s = str(err)
-    return "400" in s and ("not active" in s.lower() or "start the session" in s.lower())
+def _needs_start(err):
+    """Session exists but its engine isn't running or hasn't finished connecting yet."""
+    s = str(err).lower()
+    return ("not active" in s or "start the session" in s           # 400 - engine stopped
+            or "not connected" in s or "not ready" in s)            # 409 - started, still connecting
+
+
+def ensure_ready(user, timeout=40):
+    """Make sure the session's engine is running and the WhatsApp client is connected. Starts it if
+    stopped, then waits (up to `timeout`s) for it to report connected. Returns True if ready."""
+    try:
+        if not status(user).get("linked"):
+            try:
+                start(user)
+            except WAError:
+                pass                                 # 'already starting' etc. - just wait below
+    except Exception:
+        pass
+    deadline = time.time() + timeout
+    while time.time() < deadline:
+        if status(user).get("linked"):
+            return True
+        time.sleep(3)
+    return status(user).get("linked", False)
 
 
 def send_text(user, to, text):
@@ -257,20 +278,18 @@ def send_text(user, to, text):
     sid = resolved_session(user)
     txt = str(text or "")[:4000]
     # Correct route for OpenWA v0.33+ (NestJS): POST /api/sessions/{id}/messages/send-text {chatId,text}.
-    # Try it FIRST and surface its real error (403 = the key can't send, 400 = session not active, etc.)
-    # rather than masking it behind a fallback. Only a genuine 404 (route absent) falls through.
+    # Try it FIRST and surface its real error (403 = the key can't send, 400/409 = session not ready).
+    # Only a genuine 404 (route absent) falls through to alternates.
     try:
         _post(user, f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt})
         return cid
     except WAError as e:
-        if _is_inactive(e):                          # session stopped -> start it and retry once
-            try:
-                start(user)
-                time.sleep(8)                        # give the engine a moment to connect
+        if _needs_start(e):                          # stopped or still connecting -> wait for ready, retry
+            if ensure_ready(user):
                 _post(user, f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt})
                 return cid
-            except WAError as e2:
-                raise WAError(f"WhatsApp session was stopped; tried to start it but: {e2}")
+            raise WAError("WhatsApp isn't connected yet. If the OpenWA dashboard shows a QR code, "
+                          "re-scan it with the business phone; otherwise give it a minute and try again.")
         if "404" not in str(e):
             raise                                    # real reason -> show it, don't bury it
     for path, body in [                              # older/alternate shapes, only if the route is truly absent
