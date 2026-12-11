@@ -240,6 +240,18 @@ def qr(user, fmt="image"):
 
 
 # ---------- sending ----------
+def start(user):
+    """Start/activate the session's WhatsApp engine (POST /sessions/{id}/start). Needed after the
+    gateway or PC restarts - the session exists and is linked, but its engine is not running until
+    started. Returns the response; raises on a real failure."""
+    return _post(user, f"/sessions/{resolved_session(user)}/start", {}, timeout=40)
+
+
+def _is_inactive(err):
+    s = str(err)
+    return "400" in s and ("not active" in s.lower() or "start the session" in s.lower())
+
+
 def send_text(user, to, text):
     cid = to_chat_id(to, _s(user).get("phone_country_code") or "27")
     sid = resolved_session(user)
@@ -251,6 +263,14 @@ def send_text(user, to, text):
         _post(user, f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt})
         return cid
     except WAError as e:
+        if _is_inactive(e):                          # session stopped -> start it and retry once
+            try:
+                start(user)
+                time.sleep(8)                        # give the engine a moment to connect
+                _post(user, f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt})
+                return cid
+            except WAError as e2:
+                raise WAError(f"WhatsApp session was stopped; tried to start it but: {e2}")
         if "404" not in str(e):
             raise                                    # real reason -> show it, don't bury it
     for path, body in [                              # older/alternate shapes, only if the route is truly absent

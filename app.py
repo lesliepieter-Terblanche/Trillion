@@ -5446,15 +5446,28 @@ def openwa_poll(user):
 
 
 def openwa_background():
-    """Every few seconds, for each owner with an OpenWA key, poll for new WhatsApps."""
+    """Every few seconds, for each owner with an OpenWA key, keep the WhatsApp session active and
+    poll for new WhatsApps. The session's engine does not run until started, so Trillion starts it on
+    boot and re-ensures it every couple of minutes - WhatsApp stays active automatically."""
     import wa as wamod
     polled = {}
+    ensured = {}
     while True:
         time.sleep(5)
         try:
             for u in core.q("SELECT * FROM users"):
                 s = core.settings(u)
-                if not wamod.configured(u) or s.get("wa_poll") is False:
+                if not wamod.configured(u):
+                    continue
+                # keep the session active (start it on boot, restart it if it ever drops)
+                if time.time() - ensured.get(u["id"], 0) > 120:
+                    ensured[u["id"]] = time.time()
+                    try:
+                        if not wamod.status(u).get("linked"):
+                            wamod.start(u)
+                    except Exception:
+                        pass
+                if s.get("wa_poll") is False:
                     continue
                 if time.time() - polled.get(u["id"], 0) < int(s.get("wa_poll_seconds") or 6):
                     continue
