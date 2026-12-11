@@ -244,24 +244,28 @@ def send_text(user, to, text):
     cid = to_chat_id(to, _s(user).get("phone_country_code") or "27")
     sid = resolved_session(user)
     txt = str(text or "")[:4000]
-    # tolerant of OpenWA version drift in the send endpoint/body shape (v0.2x vs v0.33+)
-    attempts = [
-        (f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt}),
-        (f"/sessions/{sid}/messages/text", {"chatId": cid, "text": txt}),
+    # Correct route for OpenWA v0.33+ (NestJS): POST /api/sessions/{id}/messages/send-text {chatId,text}.
+    # Try it FIRST and surface its real error (403 = the key can't send, 400 = session not active, etc.)
+    # rather than masking it behind a fallback. Only a genuine 404 (route absent) falls through.
+    try:
+        _post(user, f"/sessions/{sid}/messages/send-text", {"chatId": cid, "text": txt})
+        return cid
+    except WAError as e:
+        if "404" not in str(e):
+            raise                                    # real reason -> show it, don't bury it
+    for path, body in [                              # older/alternate shapes, only if the route is truly absent
         (f"/sessions/{sid}/messages", {"chatId": cid, "type": "text", "text": txt}),
-        (f"/sessions/{sid}/messages", {"to": cid, "type": "text", "body": txt}),
         (f"/sessions/{sid}/send-text", {"chatId": cid, "text": txt}),
-    ]
-    last = None
-    for path, body in attempts:
+    ]:
         try:
             _post(user, path, body)
             return cid
-        except WAError as e:
-            last = e
-            if not any(c in str(e) for c in ("404", "405", "400")):
-                raise          # a real error (auth, server) -> stop; only path/shape misses fall through
-    raise last or WAError("send-text failed on all known endpoints")
+        except WAError as e2:
+            if "404" not in str(e2):
+                raise
+    raise WAError(f"No send-text route found on this OpenWA. Expected "
+                  f"POST /api/sessions/{sid}/messages/send-text. Check the exact path with: "
+                  f"docker logs openwa 2>&1 | Select-String send-text")
 
 
 def send_media(user, to, url, caption="", kind="media"):
