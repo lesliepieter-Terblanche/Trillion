@@ -119,6 +119,10 @@ CREATE TABLE IF NOT EXISTS steps(id INTEGER PRIMARY KEY, task_id INTEGER, ts REA
 CREATE TABLE IF NOT EXISTS studio_videos(id INTEGER PRIMARY KEY, user_id INTEGER, slug TEXT, topic TEXT,
   type TEXT DEFAULT 'long', title TEXT DEFAULT '', status TEXT DEFAULT 'draft', voice TEXT DEFAULT '',
   shorts INTEGER DEFAULT 0, post_at TEXT DEFAULT '', youtube_id TEXT DEFAULT '', created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS site_monitors(id INTEGER PRIMARY KEY, user_id INTEGER, url TEXT, label TEXT DEFAULT '',
+  enabled INTEGER DEFAULT 1, interval_sec INTEGER DEFAULT 180, status TEXT DEFAULT 'unknown',
+  last_ms INTEGER DEFAULT 0, last_code INTEGER DEFAULT 0, last_check REAL DEFAULT 0, last_change REAL DEFAULT 0,
+  fails INTEGER DEFAULT 0, checks_ok INTEGER DEFAULT 0, checks_total INTEGER DEFAULT 0, created REAL);
 """
 
 

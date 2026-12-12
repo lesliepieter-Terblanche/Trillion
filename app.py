@@ -3782,7 +3782,7 @@ EDITABLE = ["freevideo_url", "wake_word", "video_ai_images", "wa_inbox", "fast_a
             "video_engine", "cloud_video_model", "vision_model", "freevideo_hq", "truehome_stats_url", "animated_titles",
             "web_design_mode", "design_model",
             "wa_url", "wa_session", "wa_public_base", "wa_auto_reply", "wa_voice_notes", "funnel_dns",
-            "wa_poll", "wa_poll_seconds", "gmaps_url", "gmaps_depth"]
+            "wa_poll", "wa_poll_seconds", "gmaps_url", "gmaps_depth", "alert_to"]
 
 
 @app.put("/api/settings")
@@ -4260,6 +4260,41 @@ def video_stickman(p: dict = Body(...), user=Depends(auth)):
 
     threading.Thread(target=work, daemon=True).start()
     return {"ok": True, "task": tid, "out_name": out.name}
+
+
+# ---------- Site monitors (per user, alerts to their own WhatsApp) ----------
+@app.get("/api/monitors")
+def monitors_list(user=Depends(auth)):
+    import sitemonitor
+    return {"monitors": sitemonitor.list_monitors(user),
+            "alert_to": core.settings(user).get("alert_to") or ""}
+
+
+@app.post("/api/monitors")
+def monitors_add(p: dict = Body(...), user=Depends(auth)):
+    import sitemonitor
+    try:
+        return sitemonitor.add_monitor(user, str(p.get("url") or ""), str(p.get("label") or ""))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/monitors/{mid}/toggle")
+def monitors_toggle(mid: int, p: dict = Body(...), user=Depends(auth)):
+    import sitemonitor
+    return sitemonitor.toggle_monitor(user, mid, bool(p.get("enabled")))
+
+
+@app.post("/api/monitors/{mid}/delete")
+def monitors_delete(mid: int, user=Depends(auth)):
+    import sitemonitor
+    return sitemonitor.remove_monitor(user, mid)
+
+
+@app.post("/api/monitors/check")
+def monitors_check(user=Depends(auth)):
+    import sitemonitor
+    return {"results": sitemonitor.check_all_now(user), "monitors": sitemonitor.list_monitors(user)}
 
 
 # ---------- Channel Studio ----------
@@ -5583,6 +5618,8 @@ def start_background():
     threading.Thread(target=background, daemon=True).start()
     threading.Thread(target=wa_background, daemon=True).start()
     threading.Thread(target=openwa_background, daemon=True).start()
+    import sitemonitor
+    threading.Thread(target=sitemonitor.background, daemon=True).start()
     threading.Thread(target=gumroad.background, daemon=True).start()
     threading.Thread(target=voicecall.run_registrar, daemon=True).start()
     threading.Thread(target=apps.retire_dropped_apps, daemon=True).start()   # erase apps the owner removed for good

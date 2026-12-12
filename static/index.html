@@ -486,6 +486,21 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
   <div class="muted" id="pjnote"></div>
   <div class="grid2" id="pjlist"></div>
   <div class="panel" id="pjdetail" hidden></div>
+
+  <div class="panel" id="mon-panel">
+    <b>Site monitor</b>
+    <div class="muted" style="font-size:13px">Trillion checks your sites every few minutes and WhatsApps you if one goes down (and again when it's back). Alerts go to your own number below.</div>
+    <label class="field" style="max-width:360px;margin-top:8px"><span>WhatsApp number for alerts (yours)</span>
+      <span style="display:flex;gap:8px"><input id="mon-alert" placeholder="082 123 4567"><button class="btn" id="mon-savealert">SAVE</button></span></label>
+    <div id="mon-list" style="margin-top:10px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <input id="mon-url" placeholder="www.truehome.co.za" style="flex:2;min-width:180px">
+      <input id="mon-label" placeholder="Label (optional)" style="flex:1;min-width:120px">
+      <button class="btn pri" id="mon-add">WATCH THIS SITE</button>
+      <button class="btn" id="mon-check">CHECK NOW</button>
+    </div>
+    <div class="msg muted" id="mon-msg" style="display:none"></div>
+  </div>
 </div>
 
 <div class="view" id="v-phone">
@@ -2922,7 +2937,34 @@ async function loadProjects(){
     <div class="moregrid"><button class="mbtn" data-go="videos"><b>Videos</b><span>${me.videos} made</span></button><button class="mbtn" data-go="files"><b>Files</b><span>Documents and folders</span></button><button class="mbtn" data-go="memory"><b>Notes</b><span>${me.notes} remembered</span></button><button class="mbtn" data-go="routines"><b>Routines</b><span>${me.routines} set up</span></button></div>
     <b>Latest videos</b><div class="grid2">${(me.recent_videos||[]).map(v=>`<div><video controls preload="none" ${v.thumb?`poster="/api/videos/${v.id}/thumb"`:''} src="/api/videos/${v.id}/file" style="width:100%;max-height:300px;background:#000;border-radius:6px"></video><div style="font-size:14px">${esc(v.title)} <span class="muted">· ${ago(v.created)}</span></div></div>`).join('')||'<div class="muted">No videos yet. Use Make a video on the home screen.</div>'}</div>
     <b>Latest jobs</b><div>${(me.recent||[]).map(t=>`<div class="row"><div>${esc(t.title)}<small>${new Date(t.created*1000).toLocaleString()}</small></div><span class="tag ${t.status==='completed'?'ok':(t.status==='failed'?'bad':'muted')}">${esc(t.status.replace('_',' ').toUpperCase())}</span></div>`).join('')||'<div class="muted">Nothing yet.</div>'}</div>`;
+  loadMonitors();
 }
+function monStatusTag(m){
+  const map={up:['ok','● UP'],down:['bad','▲ DOWN'],unknown:['muted','○ not checked yet']};
+  const [cls,lbl]=map[m.status]||map.unknown;
+  const up=m.checks_total?Math.round(m.checks_ok/m.checks_total*100):null;
+  return `<span class="tag ${cls}">${lbl}${m.status==='up'&&m.last_ms?' '+m.last_ms+' ms':''}</span>${up!==null?`<span class="muted" style="font-size:12px"> ${up}% up</span>`:''}`;
+}
+async function loadMonitors(){
+  if(!$('mon-list'))return;
+  let d={monitors:[],alert_to:''};try{d=await (await api('/api/monitors')).json();}catch(e){return;}
+  if(document.activeElement!==$('mon-alert'))$('mon-alert').value=d.alert_to||'';
+  $('mon-list').innerHTML=d.monitors.length?d.monitors.map(m=>`<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--edge2);padding:8px 10px;flex-wrap:wrap">
+    <span style="flex:1;min-width:160px"><b>${esc(m.label||m.url)}</b><br><span class="muted" style="font-size:12px">${esc(m.url)}</span></span>
+    ${monStatusTag(m)}
+    <label class="tickrow" style="font-size:12px"><input type="checkbox" ${m.enabled?'checked':''} data-mon-tog="${m.id}"><span>on</span></label>
+    <button class="btn" style="min-height:30px;font-size:12px" data-mon-del="${m.id}">remove</button></div>`).join(''):'<div class="muted">No sites watched yet. Add one below.</div>';
+  $('mon-list').querySelectorAll('[data-mon-tog]').forEach(c=>c.onchange=async()=>{try{await api(`/api/monitors/${c.dataset.monTog}/toggle`,{json:{enabled:c.checked}});}catch(e){}loadMonitors();});
+  $('mon-list').querySelectorAll('[data-mon-del]').forEach(b=>b.onclick=async()=>{if(!confirm('Stop watching this site?'))return;try{await api(`/api/monitors/${b.dataset.monDel}/delete`,{method:'POST'});}catch(e){}loadMonitors();});
+}
+(function(){
+  const sa=$('mon-savealert');if(!sa)return;
+  sa.onclick=async()=>{const m=$('mon-msg');m.style.display='';m.className='msg muted';m.textContent='Saving…';try{await api('/api/settings',{json:{alert_to:$('mon-alert').value.trim()}});m.className='msg ok';m.textContent='Alert number saved.';}catch(e){m.className='msg bad';m.textContent=e.message;}};
+  $('mon-add').onclick=async()=>{const m=$('mon-msg');const url=$('mon-url').value.trim();if(!url){m.style.display='';m.className='msg bad';m.textContent='Enter a site address.';return;}
+    m.style.display='';m.className='msg muted';m.textContent='Adding…';
+    try{await api('/api/monitors',{json:{url,label:$('mon-label').value.trim()}});$('mon-url').value='';$('mon-label').value='';m.className='msg ok';m.textContent='Now watching it.';loadMonitors();}catch(e){m.className='msg bad';m.textContent=e.message;}};
+  $('mon-check').onclick=async()=>{const b=$('mon-check');b.disabled=true;b.textContent='CHECKING…';try{await api('/api/monitors/check',{method:'POST'});}catch(e){}b.disabled=false;b.textContent='CHECK NOW';loadMonitors();};
+})();
 // ---- commands help ----
 const CMDS=[
   ['Keeping Trillion healthy',[['run a self check','Tests every part live and shows what is working (owner only). Also on the Settings page.'],['are you production ready',''],['what is outstanding','Anything waiting on you']]],
