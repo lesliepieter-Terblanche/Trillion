@@ -116,6 +116,26 @@ _TASTE = (
     "- Legible contrast everywhere; a visible focus state on links/buttons; honour prefers-reduced-motion.")
 
 
+# Distilled from the vendored design skills (taste-skill 2.5.1 + impeccable): the house rules and the
+# AI-slop "tells" to avoid, so bespoke sites read as made-for-this-client, not templated.
+_SKILLS = (
+    "\n\nHOUSE RULES FROM THE DESIGN PLAYBOOK (follow these - they separate a pro site from AI slop):\n"
+    "- ONE idea per section, roughly one section per screen; the hero stands alone on the first screen. No "
+    "second section heading peeking into the first.\n"
+    "- EQUAL left and right content edges: one consistent max-width container and gutter down the whole page.\n"
+    "- ONE system: one type scale, one spacing scale, ONE accent colour. Restraint beats decoration.\n"
+    "- Every page lands ONE or TWO 'dealt moments' - a full-bleed image, a huge number, or a type-led "
+    "statement - not a uniform wall of equal cards.\n"
+    "- AVOID these AI-slop tells completely: Inter (or any one default font) used for everything; a purple-to-"
+    "blue / indigo gradient; cards nested inside cards; a rounded-square icon tile sitting above every heading; "
+    "grey body text on a coloured background; rows of identical pill buttons; centre-everything layouts; and "
+    "generic hand-drawn icons where a real brand/product icon belongs.\n"
+    "- Micro-interactions are QUIET: a card lifts ~2px, an image zooms 1.02-1.03 inside its frame, underlines "
+    "draw, buttons press. No tilt, no carousels, no auto-rotating tabs.\n"
+    "- Say plainly what the business offers and show the real thing on every screen; never an empty section or "
+    "caption under an image.")
+
+
 def _brief(info, photos_rel):
     name = info.get("name") or info.get("business") or "The business"
     services = info.get("services") or []
@@ -139,7 +159,7 @@ def generate(user, info, folder, photos_rel, progress=None):
         return None
     brief = _brief(info, photos_rel)
     say("Designing a one-off layout with Gemini")
-    msgs = [{"role": "system", "content": _TASTE},
+    msgs = [{"role": "system", "content": _TASTE + _SKILLS},
             {"role": "user", "content": "Design the website for this business. Brief (JSON):\n"
              + json.dumps(brief, ensure_ascii=False)
              + "\n\nReturn the complete HTML document only."}]
@@ -234,6 +254,14 @@ def _check(folder, html):
         issues.append("Remove placeholder/lorem text and use the real business copy from the brief.")
     if re.search(r"__[a-z0-9_]+__", html, re.I):
         issues.append("Remove any leftover __TOKEN__ placeholders.")
+    # deterministic anti-slop checks (impeccable-style): the two most iconic AI tells
+    if re.search(r"(a855f7|8b5cf6|7c3aed|6366f1|818cf8).{0,80}(6366f1|818cf8|3b82f6|8b5cf6|a855f7)", low):
+        issues.append("Drop the cliche purple-to-blue/indigo gradient; use a restrained palette with one "
+                      "trade-appropriate accent instead.")
+    fonts = set(re.findall(r"family=([A-Za-z0-9+]+)", html))
+    if fonts and all(f.replace("+", " ").strip() == "Inter" for f in fonts):
+        issues.append("Inter is the only font - pick a characterful display face for headings that suits this "
+                      "specific business, paired with a clean body face.")
     try:
         from playwright.sync_api import sync_playwright
         import tempfile
