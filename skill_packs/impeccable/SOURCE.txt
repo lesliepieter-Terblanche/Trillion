@@ -1,0 +1,4 @@
+Source: https://github.com/pbakaus/impeccable (Apache-2.0). Anti-slop design-quality skill.
+Vendored as KNOWLEDGE ONLY: SKILL.md + reference playbooks (bolder, quieter, layout, typeset,
+colorize, critique, audit, etc.). The browser-bundle scanner and npx installer are not included;
+the brain uses the playbooks as design guidance when building/reviewing pages.

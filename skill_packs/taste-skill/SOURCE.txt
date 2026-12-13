@@ -1,0 +1,4 @@
+Source: https://github.com/Leonxlnx/taste-skill (tasteskill 2.5.1) — design-taste-frontend.
+Vendored as KNOWLEDGE ONLY: SKILL.md + references + library. The runtime gate/checker scripts and
+the demo photo assets are not included (they need Node 22 + Chrome and don't run in Trillion's loop).
+The brain applies these rules when building Web Studio sites and marketing pages.
