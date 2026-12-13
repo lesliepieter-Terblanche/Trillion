@@ -4002,6 +4002,11 @@ def _wa_handle(user, msg):
                        (uid, who, who, msg["text"] or f"[{msg['type']}]", kind,
                         1 if msg["is_group"] else 0, msg.get("ts") or time.time(), dd))
                 core.log(uid, f"WhatsApp from {who}: {(msg['text'] or '[' + msg['type'] + ']')[:80]}", "voice")
+            try:                                  # a reply from a lead stops their follow-up sequence
+                import followup
+                followup.on_incoming(user, who, msg.get("text") or "")
+            except Exception:
+                pass
         except Exception:
             pass
         s = core.settings(user)
@@ -4304,6 +4309,51 @@ def campaigns_save(p: dict = Body(...), user=Depends(auth)):
 def lead_history_api(lid: int, user=Depends(auth)):
     import mem
     return mem.lead_history(user, lid)
+
+
+@app.get("/api/sequences")
+def sequences_list(user=Depends(auth)):
+    import followup
+    return followup.sequences(user)
+
+
+@app.post("/api/sequences")
+def sequences_save(p: dict = Body(...), user=Depends(auth)):
+    import followup
+    try:
+        return {"ok": True, "id": followup.save_sequence(user, p)}
+    except (ValueError, Exception) as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/sequences/{sid}/delete")
+def sequences_delete(sid: int, user=Depends(auth)):
+    import followup
+    return followup.delete_sequence(user, sid)
+
+
+@app.post("/api/leads/enroll")
+def leads_enroll(p: dict = Body(...), user=Depends(auth)):
+    import followup
+    ids = p.get("lead_ids") or ([p["lead_id"]] if p.get("lead_id") else [])
+    try:
+        return followup.enroll(user, [int(i) for i in ids], int(p.get("sequence_id") or 0),
+                               int(p.get("campaign_id") or 0))
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/leads/rescore")
+def leads_rescore(user=Depends(auth)):
+    import followup
+    followup.rescore(user)
+    return {"ok": True}
+
+
+@app.post("/api/leads/run-followups")
+def leads_run_followups(user=Depends(auth)):
+    import followup
+    return followup.run_due(user)
 
 
 # ---------- Site monitors (per user, alerts to their own WhatsApp) ----------
@@ -5664,6 +5714,8 @@ def start_background():
     threading.Thread(target=openwa_background, daemon=True).start()
     import sitemonitor
     threading.Thread(target=sitemonitor.background, daemon=True).start()
+    import followup
+    threading.Thread(target=followup.background, daemon=True).start()
     threading.Thread(target=gumroad.background, daemon=True).start()
     threading.Thread(target=voicecall.run_registrar, daemon=True).start()
     threading.Thread(target=apps.retire_dropped_apps, daemon=True).start()   # erase apps the owner removed for good

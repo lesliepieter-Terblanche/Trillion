@@ -1033,6 +1033,18 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     </div>
   </div>
 
+  <div class="panel"><b>Follow-up sequences</b>
+    <div class="muted" style="font-size:13px">Multi-step WhatsApp follow-ups that send automatically and STOP the moment a lead replies. Use {business}, {area}, {category} and they fill per lead.</div>
+    <div id="mk-seqlist" style="margin-top:8px"></div>
+    <div id="mk-seqform" style="margin-top:8px"></div>
+    <div class="btns" style="justify-content:flex-start">
+      <button class="btn pri" id="mk-newseq">+ NEW SEQUENCE</button>
+      <button class="btn" id="mk-runfu">RUN DUE FOLLOW-UPS NOW</button>
+      <button class="btn" id="mk-rescore">RE-SCORE LEADS</button>
+    </div>
+    <div class="msg muted" id="mk-seqmsg" style="display:none"></div>
+  </div>
+
   <div class="panel" id="mk-content-panel"><b>Content calendar</b><div class="muted" id="mk-content" style="margin-top:6px">Coming with the content stage.</div></div>
 </div>
 <div class="view" id="v-studio">
@@ -2877,6 +2889,7 @@ async function loadMarketing(){
   $('mk-campbrand').innerHTML='<option value="0">— brand —</option>'+mkBrands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
   $('mk-brandform').innerHTML='';
   loadCampaigns();
+  loadSequences();
 }
 function brandForm(b){
   b=b||{};
@@ -2900,6 +2913,36 @@ async function loadCampaigns(){
 }
 $('mk-addcamp').onclick=async()=>{const name=$('mk-campname').value.trim();if(!name){alertMsg('Name the campaign.');return;}
   try{await api('/api/campaigns',{json:{name,brand_id:+$('mk-campbrand').value||0,goal:$('mk-campgoal').value.trim()}});$('mk-campname').value='';$('mk-campgoal').value='';loadCampaigns();}catch(e){alertMsg(e.message);}};
+// sequences
+async function loadSequences(){
+  let ss=[];try{ss=await (await api('/api/sequences')).json();}catch(e){}
+  $('mk-seqlist').innerHTML=ss.length?ss.map(s=>{let steps=[];try{steps=JSON.parse(s.steps||'[]');}catch(e){}
+    return `<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--edge2);padding:8px 10px;flex-wrap:wrap">
+    <span style="flex:1;min-width:150px"><b>${esc(s.name)}</b><br><span class="muted" style="font-size:12px">${steps.length} step(s): ${steps.map(x=>'day '+x.day).join(', ')}</span></span>
+    <button class="btn" style="min-height:30px;font-size:12px" data-seq-edit="${s.id}">edit</button>
+    <button class="btn" style="min-height:30px;font-size:12px" data-seq-del="${s.id}">remove</button></div>`;}).join(''):'<div class="muted">No sequences yet.</div>';
+  $('mk-seqlist').querySelectorAll('[data-seq-edit]').forEach(x=>x.onclick=()=>seqForm(ss.find(s=>s.id==x.dataset.seqEdit)));
+  $('mk-seqlist').querySelectorAll('[data-seq-del]').forEach(x=>x.onclick=async()=>{if(!confirm('Remove sequence?'))return;try{await api(`/api/sequences/${x.dataset.seqDel}/delete`,{method:'POST'});}catch(e){}loadSequences();});
+}
+function seqForm(s){
+  s=s||{};let steps=[];try{steps=JSON.parse(s.steps||'[]');}catch(e){}if(!steps.length)steps=[{day:0,message:''}];
+  const rows=()=>steps.map((st,i)=>`<div style="display:flex;gap:8px;margin-top:6px"><input type="number" value="${st.day}" data-sd="${i}" style="width:90px" title="day"><textarea data-sm="${i}" rows="2" style="flex:1" placeholder="Message (use {business})">${esc(st.message||'')}</textarea><button class="btn" data-sx="${i}" style="min-height:30px">×</button></div>`).join('');
+  $('mk-seqform').innerHTML=`<div style="border:1px solid var(--edge2);padding:12px;border-radius:8px">
+    <label class="field"><span>Sequence name</span><input id="sf-name" value="${esc(s.name||'')}"></label>
+    <div id="sf-steps">${rows()}</div>
+    <div class="btns" style="justify-content:flex-start"><button class="btn" id="sf-add">+ STEP</button><button class="btn pri" id="sf-save">SAVE</button><button class="btn" id="sf-cancel">CANCEL</button></div></div>`;
+  const collect=()=>{steps=[...document.querySelectorAll('[data-sd]')].map((d,i)=>({day:+d.value||0,message:document.querySelector(`[data-sm="${i}"]`).value}));};
+  const rerender=()=>{$('sf-steps').innerHTML=rows();bind();};
+  function bind(){document.querySelectorAll('[data-sx]').forEach(b=>b.onclick=()=>{collect();steps.splice(+b.dataset.sx,1);if(!steps.length)steps=[{day:0,message:''}];rerender();});}
+  bind();
+  $('sf-add').onclick=()=>{collect();steps.push({day:(steps.length?steps[steps.length-1].day+3:0),message:''});rerender();};
+  $('sf-cancel').onclick=()=>{$('mk-seqform').innerHTML='';};
+  $('sf-save').onclick=async()=>{collect();const m=$('mk-seqmsg');if(!$('sf-name').value.trim()){m.style.display='';m.className='msg bad';m.textContent='Name it.';return;}
+    try{await api('/api/sequences',{json:{id:s.id,name:$('sf-name').value.trim(),steps}});$('mk-seqform').innerHTML='';m.style.display='';m.className='msg ok';m.textContent='Saved.';loadSequences();}catch(e){m.style.display='';m.className='msg bad';m.textContent=e.message;}};
+}
+$('mk-newseq').onclick=()=>seqForm({});
+$('mk-runfu').onclick=async()=>{const m=$('mk-seqmsg');m.style.display='';m.className='msg muted';m.textContent='Sending due follow-ups…';try{const r=await (await api('/api/leads/run-followups',{method:'POST'})).json();m.className='msg ok';m.textContent=`Sent ${r.sent||0} follow-up(s).`;}catch(e){m.className='msg bad';m.textContent=e.message;}};
+$('mk-rescore').onclick=async()=>{const m=$('mk-seqmsg');m.style.display='';m.className='msg muted';m.textContent='Re-scoring…';try{await api('/api/leads/rescore',{method:'POST'});m.className='msg ok';m.textContent='Leads re-scored.';}catch(e){m.className='msg bad';m.textContent=e.message;}};
 // ---- channel studio ----
 let stSlug=null, stPrompt='';
 const ST_GUIDE=`<b>Do this once so Trillion can post to YouTube.</b> All free.<br>
