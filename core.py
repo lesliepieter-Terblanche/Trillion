@@ -123,6 +123,21 @@ CREATE TABLE IF NOT EXISTS site_monitors(id INTEGER PRIMARY KEY, user_id INTEGER
   enabled INTEGER DEFAULT 1, interval_sec INTEGER DEFAULT 180, status TEXT DEFAULT 'unknown',
   last_ms INTEGER DEFAULT 0, last_code INTEGER DEFAULT 0, last_check REAL DEFAULT 0, last_change REAL DEFAULT 0,
   fails INTEGER DEFAULT 0, checks_ok INTEGER DEFAULT 0, checks_total INTEGER DEFAULT 0, created REAL);
+-- Marketing brain: memory of brands, lead history, campaigns, follow-up sequences, content, metrics
+CREATE TABLE IF NOT EXISTS brands(id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, website TEXT DEFAULT '',
+  voice TEXT DEFAULT '', tone TEXT DEFAULT '', audience TEXT DEFAULT '', tagline TEXT DEFAULT '',
+  colors TEXT DEFAULT '', dos TEXT DEFAULT '', donts TEXT DEFAULT '', notes TEXT DEFAULT '',
+  created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS lead_events(id INTEGER PRIMARY KEY, user_id INTEGER, lead_id INTEGER, ts REAL,
+  kind TEXT, text TEXT DEFAULT '');
+CREATE TABLE IF NOT EXISTS campaigns(id INTEGER PRIMARY KEY, user_id INTEGER, brand_id INTEGER, name TEXT,
+  channel TEXT DEFAULT '', goal TEXT DEFAULT '', status TEXT DEFAULT 'active',
+  sent INTEGER DEFAULT 0, replied INTEGER DEFAULT 0, converted INTEGER DEFAULT 0, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS sequences(id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, channel TEXT DEFAULT 'whatsapp',
+  steps TEXT DEFAULT '[]', active INTEGER DEFAULT 1, created REAL, updated REAL);
+CREATE TABLE IF NOT EXISTS content_items(id INTEGER PRIMARY KEY, user_id INTEGER, brand_id INTEGER, campaign_id INTEGER,
+  channel TEXT, title TEXT DEFAULT '', body TEXT DEFAULT '', status TEXT DEFAULT 'draft',
+  scheduled_at REAL DEFAULT 0, posted_at REAL DEFAULT 0, created REAL, updated REAL);
 """
 
 

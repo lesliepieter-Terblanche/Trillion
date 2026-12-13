@@ -4262,6 +4262,50 @@ def video_stickman(p: dict = Body(...), user=Depends(auth)):
     return {"ok": True, "task": tid, "out_name": out.name}
 
 
+# ---------- Marketing memory: brands, campaigns, lead history ----------
+@app.get("/api/brands")
+def brands_list(user=Depends(auth)):
+    import mem
+    return mem.brands(user)
+
+
+@app.post("/api/brands")
+def brands_save(p: dict = Body(...), user=Depends(auth)):
+    import mem
+    try:
+        bid = mem.save_brand(user, p)
+        return {"ok": True, "id": bid}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/brands/{bid}/delete")
+def brands_delete(bid: int, user=Depends(auth)):
+    import mem
+    return mem.delete_brand(user, bid)
+
+
+@app.get("/api/campaigns")
+def campaigns_list(user=Depends(auth)):
+    import mem
+    return mem.campaigns(user)
+
+
+@app.post("/api/campaigns")
+def campaigns_save(p: dict = Body(...), user=Depends(auth)):
+    import mem
+    try:
+        return {"ok": True, "id": mem.save_campaign(user, p)}
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/leads/{lid}/history")
+def lead_history_api(lid: int, user=Depends(auth)):
+    import mem
+    return mem.lead_history(user, lid)
+
+
 # ---------- Site monitors (per user, alerts to their own WhatsApp) ----------
 @app.get("/api/monitors")
 def monitors_list(user=Depends(auth)):

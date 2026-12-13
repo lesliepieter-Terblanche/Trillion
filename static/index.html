@@ -390,6 +390,7 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     <button data-v="phone">PHONE</button>
     <button data-v="videos">VIDEOS</button>
     <button data-v="studio">CHANNEL STUDIO</button>
+    <button data-v="marketing">MARKETING</button>
     <button data-v="files">FILES</button>
     <button data-v="sites">WEBSITES</button>
     <button data-v="apps">APPS</button>
@@ -1010,6 +1011,30 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     <div class="muted" id="th-when" style="font-size:12px"></div>
   </div>
 </div>
+<div class="view" id="v-marketing">
+  <h2>Marketing</h2>
+  <div class="muted">Trillion's marketing memory and team. Brands keep your voice so every post, email, video and reply sounds like you. Campaigns and content build on top.</div>
+
+  <div class="panel"><b>Brands — your voice, remembered</b>
+    <div class="muted" style="font-size:13px">Fill this in once per business. Every marketing tool reads it so output is on-brand.</div>
+    <div id="mk-brandlist" style="margin-top:8px"></div>
+    <div id="mk-brandform" style="margin-top:10px"></div>
+    <div class="btns" style="justify-content:flex-start"><button class="btn pri" id="mk-newbrand">+ NEW BRAND</button></div>
+  </div>
+
+  <div class="panel"><b>Campaigns</b>
+    <div class="muted" style="font-size:13px">Group your outreach and content so Trillion can tally what was sent, who replied, and what converted.</div>
+    <div id="mk-camplist" style="margin-top:8px"></div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <input id="mk-campname" placeholder="Campaign name (e.g. TrueHome launch)" style="flex:2;min-width:180px">
+      <select id="mk-campbrand" style="min-width:140px"></select>
+      <input id="mk-campgoal" placeholder="Goal (optional)" style="flex:1;min-width:120px">
+      <button class="btn pri" id="mk-addcamp">ADD</button>
+    </div>
+  </div>
+
+  <div class="panel" id="mk-content-panel"><b>Content calendar</b><div class="muted" id="mk-content" style="margin-top:6px">Coming with the content stage.</div></div>
+</div>
 <div class="view" id="v-studio">
   <h2>Channel Studio</h2>
   <div class="muted">A free, local pipeline for your faceless channel. Scripts always come from Claude — Trillion builds the prompt, you paste the script back, then it makes the voiceover, renders your animation and schedules the upload.</div>
@@ -1359,7 +1384,7 @@ const api=async(u,o={})=>{if(o.json!==undefined){o.method=o.method||'POST';o.hea
 const hm=t=>new Date(t*1000).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit',hour12:false});
 let hold=0,S=null,sending=false,speakNext=false,settingsLoaded=false,cwd='';
 
-const LOADERS={apps:()=>loadApps(),growth:()=>loadGrowth(),vendors:()=>loadVendors(),boardroom:()=>loadBoardroom(),sites:()=>{loadSites();loadClones();},bible:()=>{if(S&&!S.bible_on){go('control');return;}loadBible();},store:()=>{if(S&&!S.store_on){go('control');return;}loadStore(true);snEbooks();},truehome:()=>loadTrueHome(),projects:()=>loadProjects(),studio:()=>loadStudio(),workflow:()=>wfLoad(),phone:()=>loadPhonePage(),routines:()=>loadRoutines(),files:()=>{loadEbooks();loadFiles(cwd);loadStorage();},memory:()=>loadNotes(''),videos:()=>loadVideos(),web:()=>{loadWeb();wbKeyState();wbPexelsState();},dashboard:()=>loadDash(),skills:()=>loadSkills(),settings:()=>{loadSettings();micSettingsShow();loadBackup();kokoroState();},family:()=>loadFamily(),commands:()=>drawCommands(),more:()=>drawMore()};
+const LOADERS={apps:()=>loadApps(),growth:()=>loadGrowth(),vendors:()=>loadVendors(),boardroom:()=>loadBoardroom(),sites:()=>{loadSites();loadClones();},bible:()=>{if(S&&!S.bible_on){go('control');return;}loadBible();},store:()=>{if(S&&!S.store_on){go('control');return;}loadStore(true);snEbooks();},truehome:()=>loadTrueHome(),projects:()=>loadProjects(),studio:()=>loadStudio(),marketing:()=>loadMarketing(),workflow:()=>wfLoad(),phone:()=>loadPhonePage(),routines:()=>loadRoutines(),files:()=>{loadEbooks();loadFiles(cwd);loadStorage();},memory:()=>loadNotes(''),videos:()=>loadVideos(),web:()=>{loadWeb();wbKeyState();wbPexelsState();},dashboard:()=>loadDash(),skills:()=>loadSkills(),settings:()=>{loadSettings();micSettingsShow();loadBackup();kokoroState();},family:()=>loadFamily(),commands:()=>drawCommands(),more:()=>drawMore()};
 let VIEW='control';
 function go(v){
   VIEW=v;try{if(v!=='settings'&&mtTimer)micTestStop();}catch(e){}
@@ -2838,6 +2863,43 @@ $('sn-go').onclick=async()=>{const m=$('sn-msg'),b=$('sn-go'),name=$('sn-name').
   b.disabled=false;delete b.dataset.armed;b.textContent='CREATE PRODUCT';b.classList.remove('red');};
 $('st-every').onchange=async()=>{try{ST=await (await api('/api/store/every',{json:{every:+$('st-every').value}})).json();drawStore();}catch(e){$('st-err').textContent=e.message;}};
 $('st-off').onclick=async()=>{if(!twice($('st-off'),'DISCONNECT STORE?'))return;ST=await (await api('/api/store',{method:'DELETE'})).json();drawStore();};
+// ---- marketing (brands + campaigns) ----
+let mkBrands=[];
+const BRAND_FIELDS=[['name','Brand name'],['website','Website'],['voice','Voice (how it speaks)'],['tone','Tone'],['audience','Who it is for'],['tagline','Tagline'],['colors','Colours'],['dos','Always do'],['donts','Never do'],['notes','Notes']];
+async function loadMarketing(){
+  try{mkBrands=await (await api('/api/brands')).json();}catch(e){mkBrands=[];}
+  $('mk-brandlist').innerHTML=mkBrands.length?mkBrands.map(b=>`<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--edge2);padding:8px 10px;flex-wrap:wrap">
+    <span style="flex:1;min-width:140px"><b>${esc(b.name)}</b>${b.tagline?`<br><span class="muted" style="font-size:12px">${esc(b.tagline)}</span>`:''}</span>
+    <button class="btn" style="min-height:30px;font-size:12px" data-brand-edit="${b.id}">edit</button>
+    <button class="btn" style="min-height:30px;font-size:12px" data-brand-del="${b.id}">remove</button></div>`).join(''):'<div class="muted">No brands yet. Add one so Trillion knows your voice.</div>';
+  $('mk-brandlist').querySelectorAll('[data-brand-edit]').forEach(x=>x.onclick=()=>brandForm(mkBrands.find(b=>b.id==x.dataset.brandEdit)));
+  $('mk-brandlist').querySelectorAll('[data-brand-del]').forEach(x=>x.onclick=async()=>{if(!confirm('Remove this brand?'))return;try{await api(`/api/brands/${x.dataset.brandDel}/delete`,{method:'POST'});}catch(e){}loadMarketing();});
+  $('mk-campbrand').innerHTML='<option value="0">— brand —</option>'+mkBrands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
+  $('mk-brandform').innerHTML='';
+  loadCampaigns();
+}
+function brandForm(b){
+  b=b||{};
+  $('mk-brandform').innerHTML=`<div style="border:1px solid var(--edge2);padding:12px;border-radius:8px">
+    ${BRAND_FIELDS.map(([k,lbl])=>`<label class="field"><span>${lbl}</span>${['voice','audience','dos','donts','notes'].includes(k)?`<textarea id="bf-${k}" rows="2" style="width:100%">${esc(b[k]||'')}</textarea>`:`<input id="bf-${k}" value="${esc(b[k]||'')}">`}</label>`).join('')}
+    <div class="btns" style="justify-content:flex-start"><button class="btn pri" id="bf-save">SAVE BRAND</button><button class="btn" id="bf-cancel">CANCEL</button></div>
+    <div class="msg muted" id="bf-msg" style="display:none"></div></div>`;
+  $('bf-cancel').onclick=()=>{$('mk-brandform').innerHTML='';};
+  $('bf-save').onclick=async()=>{const m=$('bf-msg');const data={id:b.id};BRAND_FIELDS.forEach(([k])=>data[k]=$('bf-'+k).value.trim());
+    if(!data.name){m.style.display='';m.className='msg bad';m.textContent='Give the brand a name.';return;}
+    m.style.display='';m.className='msg muted';m.textContent='Saving…';
+    try{await api('/api/brands',{json:data});m.className='msg ok';m.textContent='Saved.';loadMarketing();}catch(e){m.className='msg bad';m.textContent=e.message;}};
+}
+$('mk-newbrand').onclick=()=>brandForm({});
+async function loadCampaigns(){
+  let cs=[];try{cs=await (await api('/api/campaigns')).json();}catch(e){}
+  $('mk-camplist').innerHTML=cs.length?cs.map(c=>`<div style="display:flex;gap:10px;align-items:center;border:1px solid var(--edge2);padding:8px 10px;flex-wrap:wrap">
+    <span style="flex:1;min-width:150px"><b>${esc(c.name)}</b>${c.goal?`<br><span class="muted" style="font-size:12px">${esc(c.goal)}</span>`:''}</span>
+    <span class="muted" style="font-size:13px">${c.sent} sent · ${c.replied} replied · ${c.converted} won</span>
+    <span class="pill ${c.status==='active'?'ok':''}">${esc(c.status)}</span></div>`).join(''):'<div class="muted">No campaigns yet.</div>';
+}
+$('mk-addcamp').onclick=async()=>{const name=$('mk-campname').value.trim();if(!name){alertMsg('Name the campaign.');return;}
+  try{await api('/api/campaigns',{json:{name,brand_id:+$('mk-campbrand').value||0,goal:$('mk-campgoal').value.trim()}});$('mk-campname').value='';$('mk-campgoal').value='';loadCampaigns();}catch(e){alertMsg(e.message);}};
 // ---- channel studio ----
 let stSlug=null, stPrompt='';
 const ST_GUIDE=`<b>Do this once so Trillion can post to YouTube.</b> All free.<br>

@@ -21,6 +21,15 @@ def init():
         email TEXT, phone TEXT, site_id INTEGER, token TEXT, link TEXT, status TEXT,
         emailed_at REAL, followups INTEGER DEFAULT 0, next_action REAL, last_reply_at REAL,
         note TEXT, created REAL, updated REAL)""")
+    # pipeline columns (added over time; ignore if they already exist)
+    for col, decl in [("score", "INTEGER DEFAULT 0"), ("brand_id", "INTEGER DEFAULT 0"),
+                      ("sequence_id", "INTEGER DEFAULT 0"), ("seq_step", "INTEGER DEFAULT 0"),
+                      ("seq_next", "REAL DEFAULT 0"), ("campaign_id", "INTEGER DEFAULT 0"),
+                      ("stage", "TEXT DEFAULT 'new'"), ("website", "TEXT DEFAULT ''")]:
+        try:
+            core.x(f"ALTER TABLE leads ADD COLUMN {col} {decl}")
+        except Exception:
+            pass
 
 
 def _now():
@@ -571,6 +580,13 @@ def send_whatsapp(user, lid, host, scheme="https"):
             return {"error": f"Could not send WhatsApp: {str(e)[:160]}"}
     core.x("UPDATE leads SET status=CASE WHEN status='site_created' THEN 'emailed' ELSE status END, "
            "emailed_at=COALESCE(emailed_at,?), note='WhatsApp sent', updated=? WHERE id=?", (_now(), _now(), lid))
+    try:
+        import mem
+        mem.log_event(user, lid, "whatsapp", msg)
+        if lead["campaign_id"]:
+            mem.campaign_bump(user, lead["campaign_id"], "sent")
+    except Exception:
+        pass
     return {"ok": True, "to": lead["phone"], "via": "whatsapp"}
 
 
