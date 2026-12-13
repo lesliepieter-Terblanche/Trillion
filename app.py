@@ -4356,6 +4356,86 @@ def leads_run_followups(user=Depends(auth)):
     return followup.run_due(user)
 
 
+# ---------- content (the content team) ----------
+@app.get("/api/content")
+def content_list(user=Depends(auth)):
+    import content
+    return {"items": content.items(user), "channels": content.CHANNELS}
+
+
+@app.post("/api/content/generate")
+def content_generate(p: dict = Body(...), user=Depends(auth)):
+    import content
+    channel = str(p.get("channel") or "instagram")
+    topic = str(p.get("topic") or "").strip()
+    brand_id = int(p.get("brand_id") or 0)
+    prompt = content.build_prompt(user, brand_id, channel, topic)
+    try:
+        out = llm_chat(user, [{"role": "user", "content": prompt + " /no_think"}])
+        body = re.sub(r"<think>.*?</think>", "", (out.get("content") or ""), flags=re.S).strip()
+    except Exception as e:
+        raise HTTPException(500, f"The brain couldn't draft it: {e}")
+    if not body:
+        raise HTTPException(500, "The brain returned nothing — is the local model running?")
+    cid = content.save_item(user, {"brand_id": brand_id, "campaign_id": p.get("campaign_id"),
+                                   "channel": channel, "title": topic[:80], "body": body})
+    return {"ok": True, "id": cid, "body": body}
+
+
+@app.post("/api/content/save")
+def content_save(p: dict = Body(...), user=Depends(auth)):
+    import content
+    return {"ok": True, "id": content.save_item(user, p)}
+
+
+@app.post("/api/content/{cid}/schedule")
+def content_schedule(cid: int, p: dict = Body(...), user=Depends(auth)):
+    import content
+    try:
+        return content.schedule(user, cid, str(p.get("when") or ""))
+    except Exception as e:
+        raise HTTPException(400, str(e))
+
+
+@app.post("/api/content/{cid}/posted")
+def content_posted(cid: int, user=Depends(auth)):
+    import content
+    return content.mark_posted(user, cid)
+
+
+@app.post("/api/content/{cid}/delete")
+def content_delete(cid: int, user=Depends(auth)):
+    import content
+    return content.delete(user, cid)
+
+
+# ---------- marketing metrics (the feedback loop) ----------
+@app.get("/api/marketing/metrics")
+def marketing_metrics(user=Depends(auth)):
+    uid = user["id"]
+    def one(sql, p=()):
+        r = core.q(sql, p, one=True)
+        return (list(dict(r).values())[0] if r else 0) or 0
+    leads_total = one("SELECT COUNT(*) FROM leads WHERE user_id=?", (uid,))
+    replied = one("SELECT COUNT(*) FROM leads WHERE user_id=? AND last_reply_at>0", (uid,))
+    enrolled = one("SELECT COUNT(*) FROM leads WHERE user_id=? AND sequence_id>0", (uid,))
+    stages = {r["stage"] or "new": r["n"] for r in
+              core.q("SELECT COALESCE(stage,'new') stage, COUNT(*) n FROM leads WHERE user_id=? GROUP BY stage", (uid,))}
+    camps = [dict(r) for r in core.q("SELECT name,sent,replied,converted FROM campaigns WHERE user_id=? ORDER BY id DESC", (uid,))]
+    sent = sum(c["sent"] for c in camps)
+    creplied = sum(c["replied"] for c in camps)
+    content_posted = one("SELECT COUNT(*) FROM content_items WHERE user_id=? AND status='posted'", (uid,))
+    content_sched = one("SELECT COUNT(*) FROM content_items WHERE user_id=? AND status='scheduled'", (uid,))
+    return {
+        "leads": {"total": leads_total, "replied": replied, "enrolled": enrolled,
+                  "reply_rate": round(replied / leads_total * 100) if leads_total else 0, "stages": stages},
+        "outreach": {"sent": sent, "replied": creplied,
+                     "reply_rate": round(creplied / sent * 100) if sent else 0},
+        "campaigns": camps,
+        "content": {"posted": content_posted, "scheduled": content_sched},
+    }
+
+
 # ---------- Site monitors (per user, alerts to their own WhatsApp) ----------
 @app.get("/api/monitors")
 def monitors_list(user=Depends(auth)):

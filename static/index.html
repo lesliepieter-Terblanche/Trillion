@@ -1014,6 +1014,7 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
 <div class="view" id="v-marketing">
   <h2>Marketing</h2>
   <div class="muted">Trillion's marketing memory and team. Brands keep your voice so every post, email, video and reply sounds like you. Campaigns and content build on top.</div>
+  <div class="panel" id="mk-metrics"><b>At a glance</b><div id="mk-metricbox" class="facts" style="margin-top:8px"></div></div>
 
   <div class="panel"><b>Brands — your voice, remembered</b>
     <div class="muted" style="font-size:13px">Fill this in once per business. Every marketing tool reads it so output is on-brand.</div>
@@ -1045,7 +1046,17 @@ a.btn{color:var(--ink)}a.btn.pri{color:var(--onA)}
     <div class="msg muted" id="mk-seqmsg" style="display:none"></div>
   </div>
 
-  <div class="panel" id="mk-content-panel"><b>Content calendar</b><div class="muted" id="mk-content" style="margin-top:6px">Coming with the content stage.</div></div>
+  <div class="panel" id="mk-content-panel"><b>Content — posts, captions, emails, ad copy</b>
+    <div class="muted" style="font-size:13px">Trillion writes it in your brand voice. Pick a brand, channel and topic; it drafts, you edit, schedule or mark posted. Auto-posting to socials needs those apps connected — until then it's draft-and-you-post.</div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px">
+      <select id="ct-brand" style="min-width:130px"></select>
+      <select id="ct-channel" style="min-width:120px"></select>
+      <input id="ct-topic" placeholder="Topic (e.g. 3 tips for first-time buyers)" style="flex:2;min-width:180px">
+      <button class="btn pri" id="ct-gen">DRAFT IT</button>
+    </div>
+    <div id="ct-list" style="margin-top:10px"></div>
+    <div class="msg muted" id="ct-msg" style="display:none"></div>
+  </div>
 </div>
 <div class="view" id="v-studio">
   <h2>Channel Studio</h2>
@@ -2888,9 +2899,45 @@ async function loadMarketing(){
   $('mk-brandlist').querySelectorAll('[data-brand-del]').forEach(x=>x.onclick=async()=>{if(!confirm('Remove this brand?'))return;try{await api(`/api/brands/${x.dataset.brandDel}/delete`,{method:'POST'});}catch(e){}loadMarketing();});
   $('mk-campbrand').innerHTML='<option value="0">— brand —</option>'+mkBrands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
   $('mk-brandform').innerHTML='';
+  $('ct-brand').innerHTML='<option value="0">— brand —</option>'+mkBrands.map(b=>`<option value="${b.id}">${esc(b.name)}</option>`).join('');
   loadCampaigns();
   loadSequences();
+  loadContent();
+  loadMetrics();
 }
+async function loadMetrics(){
+  let m;try{m=await (await api('/api/marketing/metrics')).json();}catch(e){return;}
+  $('mk-metricbox').innerHTML=`
+    <div><b>${m.leads.total}</b><span>Leads</span></div>
+    <div><b class="ok">${m.leads.replied}</b><span>Replied (${m.leads.reply_rate}%)</span></div>
+    <div><b>${m.leads.enrolled}</b><span>In sequences</span></div>
+    <div><b>${m.outreach.sent}</b><span>Msgs sent</span></div>
+    <div><b class="ok">${m.outreach.reply_rate}%</b><span>Outreach reply rate</span></div>
+    <div><b>${m.content.posted}</b><span>Posts live</span></div>
+    <div><b>${m.content.scheduled}</b><span>Scheduled</span></div>`;
+}
+async function loadContent(){
+  let d={items:[],channels:[]};try{d=await (await api('/api/content')).json();}catch(e){}
+  if($('ct-channel').children.length===0)$('ct-channel').innerHTML=d.channels.map(c=>`<option value="${c}">${c}</option>`).join('');
+  $('ct-list').innerHTML=d.items.length?d.items.map(it=>`<div style="border:1px solid var(--edge2);padding:10px;border-radius:8px;margin-top:8px">
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><span class="pill">${esc(it.channel)}</span><span class="pill ${it.status==='posted'?'ok':(it.status==='scheduled'?'':'muted')}">${esc(it.status)}</span>${it.title?`<b style="font-size:13px">${esc(it.title)}</b>`:''}<span style="flex:1"></span>
+      <input type="datetime-local" data-ct-when="${it.id}" style="width:190px">
+      <button class="btn" style="min-height:30px;font-size:12px" data-ct-sched="${it.id}">schedule</button>
+      <button class="btn" style="min-height:30px;font-size:12px" data-ct-post="${it.id}">mark posted</button>
+      <button class="btn" style="min-height:30px;font-size:12px" data-ct-del="${it.id}">×</button></div>
+    <textarea rows="4" style="width:100%;margin-top:6px" data-ct-body="${it.id}">${esc(it.body)}</textarea></div>`).join(''):'<div class="muted" style="margin-top:8px">No content yet. Draft your first above.</div>';
+  $('ct-list').querySelectorAll('[data-ct-sched]').forEach(b=>b.onclick=async()=>{const w=document.querySelector(`[data-ct-when="${b.dataset.ctSched}"]`).value;if(!w){alertMsg('Pick a date/time.');return;}
+    await api('/api/content/'+b.dataset.ctSched+'/save',{json:{id:+b.dataset.ctSched,body:document.querySelector(`[data-ct-body="${b.dataset.ctSched}"]`).value}});
+    try{await api('/api/content/'+b.dataset.ctSched+'/schedule',{json:{when:w}});loadContent();loadMetrics();}catch(e){alertMsg(e.message);}});
+  $('ct-list').querySelectorAll('[data-ct-post]').forEach(b=>b.onclick=async()=>{try{await api('/api/content/'+b.dataset.ctPost+'/posted',{method:'POST'});loadContent();loadMetrics();}catch(e){}});
+  $('ct-list').querySelectorAll('[data-ct-del]').forEach(b=>b.onclick=async()=>{try{await api('/api/content/'+b.dataset.ctDel+'/delete',{method:'POST'});loadContent();}catch(e){}});
+  $('ct-list').querySelectorAll('[data-ct-body]').forEach(t=>t.onblur=async()=>{try{await api('/api/content/'+t.dataset.ctBody+'/save',{json:{id:+t.dataset.ctBody,body:t.value}});}catch(e){}});
+}
+$('ct-gen').onclick=async()=>{const m=$('ct-msg');const btn=$('ct-gen');btn.disabled=true;btn.textContent='DRAFTING…';
+  m.style.display='';m.className='msg muted';m.textContent='Writing in your brand voice…';
+  try{await api('/api/content/generate',{json:{brand_id:+$('ct-brand').value||0,channel:$('ct-channel').value,topic:$('ct-topic').value.trim()}});
+    m.className='msg ok';m.textContent='Draft ready below.';$('ct-topic').value='';loadContent();}catch(e){m.className='msg bad';m.textContent=e.message;}
+  btn.disabled=false;btn.textContent='DRAFT IT';};
 function brandForm(b){
   b=b||{};
   $('mk-brandform').innerHTML=`<div style="border:1px solid var(--edge2);padding:12px;border-radius:8px">
